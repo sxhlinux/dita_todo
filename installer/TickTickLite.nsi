@@ -5,7 +5,7 @@
 ; Build from the ticktick-lite folder:
 ;   makensis installer\TickTickLite.nsi
 ; Output:
-;   ..\dist\TickTickLite-Setup-1.7.0.exe
+;   ..\dist\TickTickLite-Setup-1.8.0.exe
 ; ---------------------------------------------------------------------------
 
 Unicode True
@@ -14,7 +14,7 @@ ManifestDPIAware true
 !include "MUI2.nsh"
 
 !define APP_NAME "滴答待办"
-!define APP_VERSION "1.7.0"
+!define APP_VERSION "1.8.0"
 !define APP_PUBLISHER "TickTickLite"
 !define APP_EXE "TickTickLite.exe"
 !define APP_REG_KEY "TickTickLite"
@@ -36,7 +36,7 @@ SetDatablockOptimize on
 CRCCheck on
 
 Icon "..\Assets\app.ico"
-VIProductVersion "1.7.0.0"
+VIProductVersion "1.8.0.0"
 VIAddVersionKey /LANG=2052 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=2052 "FileDescription" "${APP_NAME} 安装程序"
 VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}"

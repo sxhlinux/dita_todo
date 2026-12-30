@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         Tomorrow = 3,
         Next7Days = 4,
         NoDate = 5,
+        TodayAndOverdue = 6,
     }
 
     private enum KanbanPriorityFilter
@@ -86,6 +87,37 @@ public sealed partial class MainWindow : Window
         public string Label { get; }
         public string? Tag { get; }
         public override string ToString() => Label;
+    }
+
+    private sealed class TaskFilterState
+    {
+        public TaskFilterState(KanbanDueFilter defaultDue)
+        {
+            DefaultDue = defaultDue;
+            Due = defaultDue;
+        }
+
+        public KanbanDueFilter DefaultDue { get; }
+        public KanbanDueFilter Due { get; set; }
+        public KanbanPriorityFilter Priority { get; set; } = KanbanPriorityFilter.All;
+        public KanbanCreatedFilter Created { get; set; } = KanbanCreatedFilter.All;
+        public string? Tag { get; set; }
+        public string Search { get; set; } = string.Empty;
+
+        public bool IsDefault => Due == DefaultDue
+            && Priority == KanbanPriorityFilter.All
+            && Created == KanbanCreatedFilter.All
+            && Tag is null
+            && string.IsNullOrEmpty(Search);
+
+        public void Reset()
+        {
+            Due = DefaultDue;
+            Priority = KanbanPriorityFilter.All;
+            Created = KanbanCreatedFilter.All;
+            Tag = null;
+            Search = string.Empty;
+        }
     }
 
     private static readonly string[] ChineseWeekdays =
@@ -132,7 +164,6 @@ public sealed partial class MainWindow : Window
     private ViewFilter _view = ViewFilter.Today;
     private int _minWindowWidthPx;
     private int _minWindowHeightPx;
-    private DateOnly? _newDueDate;
     private TodoItem? _deletedItem;
     private int _deletedIndex;
     private DateOnly _currentDay;
@@ -141,23 +172,27 @@ public sealed partial class MainWindow : Window
     private KanbanSortMode _todoSort = KanbanSortMode.Manual;
     private KanbanSortMode _doingSort = KanbanSortMode.Manual;
     private KanbanSortMode _doneSort = KanbanSortMode.Manual;
-    private KanbanDueFilter _kanbanDueFilter = KanbanDueFilter.Today;
-    private KanbanPriorityFilter _kanbanPriorityFilter = KanbanPriorityFilter.All;
-    private KanbanCreatedFilter _kanbanCreatedFilter = KanbanCreatedFilter.All;
-    private string _kanbanSearch = string.Empty;
-    private bool _updatingKanbanFilters;
     private DateOnly _summaryStart;
     private DateOnly _summaryEnd;
     private bool _summaryUpdating;
-    private string? _kanbanTag;
-    private string? _summaryTag;
-    private string? _listTag;
-    private string? _calendarTag;
-    private bool _updatingTagFilters;
     private TodoItem? _draggedTask;
     private bool _ready;
     private bool _editDialogOpen;
-    private TagSelector? _newTagSelector;
+    private bool _updatingFilters;
+    private readonly TaskFilterState _todayFilters = new(KanbanDueFilter.TodayAndOverdue);
+    private readonly TaskFilterState _allFilters = new(KanbanDueFilter.All);
+    private readonly TaskFilterState _calendarFilters = new(KanbanDueFilter.All);
+    private readonly TaskFilterState _kanbanFilters = new(KanbanDueFilter.Today);
+    private readonly TaskFilterState _summaryFilters = new(KanbanDueFilter.All);
+
+    private TaskFilterState CurrentFilters => _view switch
+    {
+        ViewFilter.Today => _todayFilters,
+        ViewFilter.All => _allFilters,
+        ViewFilter.Calendar => _calendarFilters,
+        ViewFilter.Kanban => _kanbanFilters,
+        _ => _summaryFilters,
+    };
 
     public MainWindow()
     {
@@ -170,12 +205,8 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
         LoadTasks();
         LoadTagCatalog();
-        _newTagSelector = new TagSelector("NewTagDropDown", "选择新任务标签", "还没有标签，点击「管理标签」添加。");
-        _newTagSelector.Button.Width = 180;
-        NewTagSelectorHost.Children.Add(_newTagSelector.Button);
         LoadKanbanSettings();
         RefreshTagFilterOptions();
-        UpdateKanbanResetButton();
 
         _currentDay = DateOnly.FromDateTime(DateTime.Today);
         _calendarMonth = new DateOnly(_currentDay.Year, _currentDay.Month, 1);
@@ -418,83 +449,106 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private IEnumerable<TaskFilterState> FilterStates()
+    {
+        yield return _todayFilters;
+        yield return _allFilters;
+        yield return _calendarFilters;
+        yield return _kanbanFilters;
+        yield return _summaryFilters;
+    }
+
     private void RefreshTagFilterOptions()
     {
-        if (KanbanTagFilterBox is null || SummaryTagFilterBox is null
-            || ListTagFilterBox is null || CalendarTagFilterBox is null)
-        {
-            return;
-        }
-
+        if (FilterTagBox is null) return;
         var tags = CollectTags();
-        _newTagSelector?.SetOptions(tags);
-        _updatingTagFilters = true;
+        foreach (var state in FilterStates()) state.Tag = ReconcileTag(state.Tag, tags);
+        var selected = CurrentFilters.Tag;
+        _updatingFilters = true;
         try
         {
-            var hasAssignedTags = _all.Any(t => t.Tags.Count > 0);
-            if (!hasAssignedTags)
-            {
-                // The list/calendar tag controls are hidden when no task carries a tag.
-                // Never leave a filter active behind a hidden control.
-                _listTag = null;
-                _calendarTag = null;
-            }
-            _kanbanTag = ReconcileTag(_kanbanTag, tags);
-            _summaryTag = ReconcileTag(_summaryTag, tags);
-            _listTag = ReconcileTag(_listTag, tags);
-            _calendarTag = ReconcileTag(_calendarTag, tags);
-            PopulateTagFilter(KanbanTagFilterBox, _kanbanTag, tags);
-            PopulateTagFilter(SummaryTagFilterBox, _summaryTag, tags);
-            PopulateTagFilter(ListTagFilterBox, _listTag, tags);
-            PopulateTagFilter(CalendarTagFilterBox, _calendarTag, tags);
-            ListTagFilterPanel.Visibility = hasAssignedTags ? Visibility.Visible : Visibility.Collapsed;
-            CalendarTagFilterPanel.Visibility = hasAssignedTags ? Visibility.Visible : Visibility.Collapsed;
+            PopulateTagFilter(FilterTagBox, selected, tags);
         }
         finally
         {
-            _updatingTagFilters = false;
+            _updatingFilters = false;
         }
-        UpdateKanbanResetButton();
+        UpdateFilterResetButton();
     }
 
-    private void TagFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LoadFilterBarFromState()
     {
-        if (!_ready || _updatingTagFilters || sender is not ComboBox combo) return;
-        var tag = (combo.SelectedItem as TagFilterOption)?.Tag;
-        if (ReferenceEquals(combo, KanbanTagFilterBox))
+        if (FilterDueBox is null) return;
+        var state = CurrentFilters;
+        _updatingFilters = true;
+        try
         {
-            if (_kanbanTag == tag) return;
-            _kanbanTag = tag;
-            RefreshKanbanFilteredView();
+            FilterDueBox.SelectedIndex = (int)state.Due;
+            FilterPriorityBox.SelectedIndex = (int)state.Priority;
+            FilterCreatedBox.SelectedIndex = (int)state.Created;
+            PopulateTagFilter(FilterTagBox, state.Tag, CollectTags());
+            FilterSearchBox.Text = state.Search;
         }
-        else if (ReferenceEquals(combo, SummaryTagFilterBox))
+        finally
         {
-            if (_summaryTag == tag) return;
-            _summaryTag = tag;
-            if (_view == ViewFilter.Summary) UpdateSummary();
+            _updatingFilters = false;
         }
-        else if (ReferenceEquals(combo, ListTagFilterBox))
-        {
-            if (_listTag == tag) return;
-            _listTag = tag;
-            if (_view is ViewFilter.Today or ViewFilter.All)
-            {
-                RefreshView();
-                UpdateHeader();
-            }
-        }
-        else if (ReferenceEquals(combo, CalendarTagFilterBox))
-        {
-            if (_calendarTag == tag) return;
-            _calendarTag = tag;
-            if (_view == ViewFilter.Calendar)
-            {
-                RefreshView();
-                UpdateHeader();
-            }
-        }
+        UpdateFilterResetButton();
     }
 
+    private void Filter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _updatingFilters || sender is not ComboBox combo || combo.SelectedIndex < 0) return;
+        var state = CurrentFilters;
+        if (ReferenceEquals(combo, FilterDueBox))
+        {
+            state.Due = (KanbanDueFilter)combo.SelectedIndex;
+        }
+        else if (ReferenceEquals(combo, FilterPriorityBox))
+        {
+            state.Priority = (KanbanPriorityFilter)combo.SelectedIndex;
+        }
+        else if (ReferenceEquals(combo, FilterCreatedBox))
+        {
+            state.Created = (KanbanCreatedFilter)combo.SelectedIndex;
+        }
+        else if (ReferenceEquals(combo, FilterTagBox))
+        {
+            state.Tag = (combo.SelectedItem as TagFilterOption)?.Tag;
+        }
+        else
+        {
+            return;
+        }
+        ApplyFilterChange();
+    }
+
+    private void FilterSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_ready || _updatingFilters) return;
+        CurrentFilters.Search = FilterSearchBox.Text.Trim();
+        ApplyFilterChange();
+    }
+
+    private void FilterReset_Click(object sender, RoutedEventArgs e)
+    {
+        CurrentFilters.Reset();
+        LoadFilterBarFromState();
+        ApplyFilterChange();
+    }
+
+    private void ApplyFilterChange()
+    {
+        UpdateFilterResetButton();
+        RefreshView();
+        UpdateHeader();
+    }
+
+    private void UpdateFilterResetButton()
+    {
+        if (FilterResetButton is null) return;
+        FilterResetButton.IsEnabled = !CurrentFilters.IsDefault;
+    }
     private async void ManageTags_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -836,7 +890,6 @@ public sealed partial class MainWindow : Window
 
     private void RefreshView()
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
         if (_view == ViewFilter.Calendar)
         {
             _visible.Clear();
@@ -878,43 +931,42 @@ public sealed partial class MainWindow : Window
         IEnumerable<TodoItem> query = _view switch
         {
             ViewFilter.Today => _all
-                .Where(t => !t.IsCompleted && t.DueDate.HasValue && t.DueDate.Value <= today)
-                .OrderBy(t => t.DueDate!.Value)
+                .Where(t => !t.IsCompleted)
+                .Where(t => MatchesTaskFilters(t, _todayFilters))
+                .OrderBy(t => t.DueDate ?? DateOnly.MaxValue)
                 .ThenByDescending(t => t.Priority)
                 .ThenByDescending(t => t.CreatedAt),
             ViewFilter.All => _all
                 .Where(t => !t.IsCompleted)
+                .Where(t => MatchesTaskFilters(t, _allFilters))
                 .OrderBy(t => t.DueDate.HasValue ? 0 : 1)
                 .ThenBy(t => t.DueDate ?? DateOnly.MaxValue)
                 .ThenByDescending(t => t.Priority)
                 .ThenByDescending(t => t.CreatedAt),
             _ => Enumerable.Empty<TodoItem>(),
         };
-        if (_listTag is not null)
-        {
-            query = query.Where(t => HasTag(t, _listTag));
-        }
 
         _visible.Clear();
         foreach (var task in query) _visible.Add(task);
 
         if (_visible.Count == 0)
         {
+            var filtered = !CurrentFilters.IsDefault;
             switch (_view)
             {
                 case ViewFilter.Today:
                     EmptyIcon.Glyph = "\uE73E";
-                    EmptyTitle.Text = _listTag is null ? "今天没有待办" : "今天没有符合标签的任务";
-                    EmptySubtitle.Text = _listTag is null
-                        ? "享受当下，或者在上方添加一个新的小目标。"
-                        : $"没有标记「#{_listTag}」的今日任务，换个标签或添加一个带有该标签的任务吧。";
+                    EmptyTitle.Text = filtered ? "今天没有符合条件的任务" : "今天没有待办";
+                    EmptySubtitle.Text = filtered
+                        ? "换个筛选条件或点击「重置」试试。"
+                        : "享受当下，或者点击左下角「新建任务」添加一个小目标。";
                     break;
                 case ViewFilter.All:
                     EmptyIcon.Glyph = "\uE8FD";
-                    EmptyTitle.Text = _listTag is null ? "清单是空的" : "没有符合标签的待办";
-                    EmptySubtitle.Text = _listTag is null
-                        ? "在上方输入框写下第一件要做的事吧。"
-                        : $"没有标记「#{_listTag}」的未完成任务，换个标签或为任务添加这个标签吧。";
+                    EmptyTitle.Text = filtered ? "没有符合条件的待办" : "清单是空的";
+                    EmptySubtitle.Text = filtered
+                        ? "换个筛选条件或点击「重置」试试。"
+                        : "点击左下角「新建任务」写下第一件要做的事吧。";
                     break;
             }
             EmptyState.Visibility = Visibility.Visible;
@@ -961,7 +1013,11 @@ public sealed partial class MainWindow : Window
                 var active = _all.Where(t => !t.IsCompleted && t.DueDate.HasValue && t.DueDate.Value <= today).ToList();
                 var overdue = active.Count(t => t.DueDate!.Value < today);
                 ViewTitle.Text = "今天";
-                if (active.Count == 0)
+                if (!_todayFilters.IsDefault)
+                {
+                    ViewSubtitle.Text = $"{TodayLabel(today)} · 当前为筛选视图";
+                }
+                else if (active.Count == 0)
                 {
                     ViewSubtitle.Text = $"{TodayLabel(today)} · 今天没有待办事项";
                 }
@@ -979,9 +1035,11 @@ public sealed partial class MainWindow : Window
             {
                 var activeCount = _all.Count(t => !t.IsCompleted);
                 ViewTitle.Text = "全部";
-                ViewSubtitle.Text = activeCount == 0
-                    ? "清单还是空的，从第一件小事开始吧"
-                    : "所有未完成任务";
+                ViewSubtitle.Text = !_allFilters.IsDefault
+                    ? "筛选后的未完成任务"
+                    : activeCount == 0
+                        ? "清单还是空的，从第一件小事开始吧"
+                        : "所有未完成任务";
                 break;
             }
             case ViewFilter.Calendar:
@@ -1029,6 +1087,7 @@ public sealed partial class MainWindow : Window
     {
         _view = view;
         UpdateNavStyles();
+        LoadFilterBarFromState();
         RefreshView();
         UpdateSidebar();
         UpdateHeader();
@@ -1071,151 +1130,43 @@ public sealed partial class MainWindow : Window
     // Adding tasks
     // ---------------------------------------------------------------------
 
-    private void NewTaskBox_TextChanged(object sender, TextChangedEventArgs e)
+    // ---------------------------------------------------------------------
+    // Creating tasks
+    // ---------------------------------------------------------------------
+
+    private async void NewTaskButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_ready) return;
-        AddButton.IsEnabled = !string.IsNullOrWhiteSpace(NewTaskBox.Text);
-    }
-
-    private void NewTaskBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter) return;
-        AddTask();
-        e.Handled = true;
-    }
-
-    private void AddButton_Click(object sender, RoutedEventArgs e) => AddTask();
-
-    private void TodayChip_Click(object sender, RoutedEventArgs e)
-    {
-        if (TodayChip.IsChecked == true)
+        var defaultDue = _view switch
         {
-            TomorrowChip.IsChecked = false;
-            NewDatePicker.Date = null;
-            _newDueDate = DateOnly.FromDateTime(DateTime.Today);
-        }
-        else if (TomorrowChip.IsChecked != true)
-        {
-            _newDueDate = null;
-        }
-    }
-
-    private void TomorrowChip_Click(object sender, RoutedEventArgs e)
-    {
-        if (TomorrowChip.IsChecked == true)
-        {
-            TodayChip.IsChecked = false;
-            NewDatePicker.Date = null;
-            _newDueDate = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
-        }
-        else if (TodayChip.IsChecked != true)
-        {
-            _newDueDate = null;
-        }
-    }
-
-    private void NewDatePicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
-    {
-        if (!_ready) return;
-        if (args.NewDate.HasValue)
-        {
-            _newDueDate = DateOnly.FromDateTime(args.NewDate.Value.DateTime);
-            TodayChip.IsChecked = false;
-            TomorrowChip.IsChecked = false;
-        }
-    }
-
-    private void AddTask()
-    {
-        var title = NewTaskBox.Text.Trim();
-        if (string.IsNullOrEmpty(title)) return;
-        var tags = _newTagSelector?.SelectedTags.ToList() ?? new List<string>();
-        var recurrence = NewRepeatBox.SelectedIndex is >= 0 and <= 5
-            ? (RecurrenceType)NewRepeatBox.SelectedIndex
-            : RecurrenceType.None;
-
-        // While looking at "Today", the Kanban board or a calendar day, a new task without an
-        // explicit date is scheduled for that day, so it appears in the current view.
-        if ((_view == ViewFilter.Today || _view == ViewFilter.Kanban) && _newDueDate is null)
-        {
-            _newDueDate = DateOnly.FromDateTime(DateTime.Today);
-        }
-        else if (_view == ViewFilter.Calendar && _newDueDate is null)
-        {
-            _newDueDate = _selectedCalendarDate;
-        }
-        if (recurrence != RecurrenceType.None && _newDueDate is null)
-        {
-            _newDueDate = DateOnly.FromDateTime(DateTime.Today);
-        }
-
-        var now = DateTime.Now;
-        var task = new TodoItem
-        {
-            Title = title,
-            DueDate = _newDueDate,
-            Priority = NewPriorityBox.SelectedIndex is >= 0 and <= 3 ? NewPriorityBox.SelectedIndex : 0,
-            CreatedAt = now,
-            ManualOrder = _all.Count == 0 ? 0 : _all.Max(t => t.ManualOrder) + 1,
-            Recurrence = recurrence,
-            RecurrenceSeriesId = recurrence == RecurrenceType.None ? null : Guid.NewGuid().ToString("N"),
-            IsRecurrenceGenerated = false,
-            Tags = tags,
+            ViewFilter.Today or ViewFilter.Kanban => DateOnly.FromDateTime(DateTime.Today),
+            ViewFilter.Calendar => _selectedCalendarDate,
+            _ => (DateOnly?)null,
         };
-        // A brand-new task whose default reminder time has already passed should not immediately
-        // ping the user; an explicitly scheduled future reminder still fires normally.
-        if (task.ReminderAt.HasValue && task.ReminderAt.Value <= now)
-        {
-            task.ReminderNotifiedAt = now;
-        }
-        _all.Add(task);
+        await OpenTaskDialogAsync(null, defaultDue);
+    }
 
-        SaveTasks();
-        RefreshAll();
-
-        // Reset the composer.
-        _newDueDate = null;
-        NewTaskBox.Text = string.Empty;
-        TodayChip.IsChecked = false;
-        TomorrowChip.IsChecked = false;
-        NewDatePicker.Date = null;
-        NewPriorityBox.SelectedIndex = 0;
-        NewRepeatBox.SelectedIndex = 0;
-        _newTagSelector?.ClearSelection();
-        AddButton.IsEnabled = false;
-        NewTaskBox.Focus(FocusState.Programmatic);
-
+    private void ShowCreatedTaskToast(TodoItem task)
+    {
         if (_view == ViewFilter.Calendar)
         {
-            if (task.DueDate != _selectedCalendarDate)
+            if (task.DueDate.HasValue && task.DueDate.Value != _selectedCalendarDate)
             {
-                var due = task.DueDate!.Value;
+                var due = task.DueDate.Value;
                 ShowToast($"已安排到 {due.Month}月{due.Day}日，点击日历上的日期即可查看", canUndo: false, seconds: 3);
+                return;
             }
-            else if (!HasTag(task, _calendarTag))
-            {
-                ShowToast("已添加任务，但被当前标签筛选隐藏", canUndo: false, seconds: 3);
-            }
-        }
-        else if (_view == ViewFilter.Kanban)
-        {
-            if (!MatchesKanbanFilters(task))
+            if (!MatchesTaskFilters(task, _calendarFilters))
             {
                 ShowToast("已添加任务，但被当前筛选条件隐藏", canUndo: false, seconds: 3);
             }
+            return;
         }
-        else if (_view is ViewFilter.Today or ViewFilter.All)
+        if (!MatchesTaskFilters(task, CurrentFilters))
         {
-            if (_listTag is not null && !HasTag(task, _listTag))
-            {
-                ShowToast("已添加任务，但被当前标签筛选隐藏", canUndo: false, seconds: 3);
-            }
-            else if (!_visible.Contains(task))
-            {
-                ShowToast("已添加到清单，可在「全部」中查看", canUndo: false, seconds: 3);
-            }
+            ShowToast("已添加任务，但被当前筛选条件隐藏", canUndo: false, seconds: 3);
+            return;
         }
-        else if (!_visible.Contains(task))
+        if (_view is ViewFilter.Today or ViewFilter.All && !_visible.Contains(task))
         {
             ShowToast("已添加到清单，可在「全部」中查看", canUndo: false, seconds: 3);
         }
@@ -1224,7 +1175,6 @@ public sealed partial class MainWindow : Window
     // ---------------------------------------------------------------------
     // Calendar view
     // ---------------------------------------------------------------------
-
     private void CalendarPrev_Click(object sender, RoutedEventArgs e) => ShiftCalendarMonth(-1);
 
     private void CalendarNext_Click(object sender, RoutedEventArgs e) => ShiftCalendarMonth(1);
@@ -1264,7 +1214,7 @@ public sealed partial class MainWindow : Window
 
     private List<TodoItem> TasksOn(DateOnly date) =>
         _all
-            .Where(t => t.DueDate == date && HasTag(t, _calendarTag))
+            .Where(t => t.DueDate == date && MatchesTaskFilters(t, _calendarFilters))
             .OrderBy(t => t.IsCompleted ? 1 : 0)
             .ThenByDescending(t => t.Priority)
             .ThenByDescending(t => t.CreatedAt)
@@ -1448,10 +1398,11 @@ public sealed partial class MainWindow : Window
                     ? "昨天"
                     : null;
         AgendaDateSubtitle.Text = relative is null ? weekday : $"{weekday} · {relative}";
-        AgendaEmptyTitle.Text = _calendarTag is null ? "这一天还没有任务" : "这一天没有符合标签的任务";
-        AgendaEmptySubtitle.Text = _calendarTag is null
-            ? "在顶部输入框添加，\n默认安排在这一天。"
-            : $"没有标记「#{_calendarTag}」的任务，换个标签或在编辑任务时添加这个标签吧。";
+        var filtered = !_calendarFilters.IsDefault;
+        AgendaEmptyTitle.Text = filtered ? "这一天没有符合条件的任务" : "这一天还没有任务";
+        AgendaEmptySubtitle.Text = filtered
+            ? "换个筛选条件或点击「重置」试试。"
+            : "点击左下角「新建任务」添加，\n默认安排在这一天。";
         AgendaEmpty.Visibility = dayTasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1504,17 +1455,16 @@ public sealed partial class MainWindow : Window
         _ => "已完成",
     };
 
-    private bool MatchesKanbanFilters(TodoItem task)
+    private bool MatchesTaskFilters(TodoItem task, TaskFilterState filters)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        if (!HasTag(task, _kanbanTag)) return false;
-        switch (_kanbanDueFilter)
+        switch (filters.Due)
         {
             case KanbanDueFilter.Today:
                 if (task.DueDate != today) return false;
                 break;
             case KanbanDueFilter.Overdue:
-                if (!task.DueDate.HasValue || task.DueDate.Value >= today || task.IsCompleted) return false;
+                if (!task.DueDate.HasValue || task.DueDate.Value >= today) return false;
                 break;
             case KanbanDueFilter.Tomorrow:
                 if (task.DueDate != today.AddDays(1)) return false;
@@ -1525,9 +1475,12 @@ public sealed partial class MainWindow : Window
             case KanbanDueFilter.NoDate:
                 if (task.DueDate.HasValue) return false;
                 break;
+            case KanbanDueFilter.TodayAndOverdue:
+                if (!task.DueDate.HasValue || task.DueDate.Value > today) return false;
+                break;
         }
 
-        var requiredPriority = _kanbanPriorityFilter switch
+        var requiredPriority = filters.Priority switch
         {
             KanbanPriorityFilter.High => 3,
             KanbanPriorityFilter.Medium => 2,
@@ -1537,10 +1490,10 @@ public sealed partial class MainWindow : Window
         };
         if (requiredPriority >= 0 && task.Priority != requiredPriority) return false;
 
-        if (_kanbanCreatedFilter != KanbanCreatedFilter.All)
+        if (filters.Created != KanbanCreatedFilter.All)
         {
             var created = DateOnly.FromDateTime(task.CreatedAt);
-            var minDate = _kanbanCreatedFilter switch
+            var minDate = filters.Created switch
             {
                 KanbanCreatedFilter.Today => today,
                 KanbanCreatedFilter.Last7Days => today.AddDays(-6),
@@ -1550,97 +1503,27 @@ public sealed partial class MainWindow : Window
             if (created < minDate || created > today) return false;
         }
 
-        if (!string.IsNullOrEmpty(_kanbanSearch))
+        if (!HasTag(task, filters.Tag)) return false;
+
+        var search = filters.Search.Trim();
+        if (!string.IsNullOrEmpty(search))
         {
             var comparison = StringComparison.OrdinalIgnoreCase;
-            var search = _kanbanSearch.TrimStart('#');
-            if (string.IsNullOrEmpty(search)) return true;
-            if (task.Title.IndexOf(_kanbanSearch, comparison) < 0
-                && task.Notes.IndexOf(_kanbanSearch, comparison) < 0
-                && !task.Tags.Any(tag => tag.IndexOf(search, comparison) >= 0))
+            var tagSearch = search.TrimStart('#');
+            if (string.IsNullOrEmpty(tagSearch)) return true;
+            if (task.Title.IndexOf(search, comparison) < 0
+                && task.Notes.IndexOf(search, comparison) < 0
+                && !task.Tags.Any(tag => tag.IndexOf(tagSearch, comparison) >= 0))
             {
                 return false;
             }
         }
         return true;
     }
-
-    private void KanbanFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_ready || _updatingKanbanFilters || sender is not ComboBox combo || combo.SelectedIndex < 0) return;
-        if (ReferenceEquals(combo, KanbanDueFilterBox))
-        {
-            _kanbanDueFilter = (KanbanDueFilter)combo.SelectedIndex;
-        }
-        else if (ReferenceEquals(combo, KanbanPriorityFilterBox))
-        {
-            _kanbanPriorityFilter = (KanbanPriorityFilter)combo.SelectedIndex;
-        }
-        else if (ReferenceEquals(combo, KanbanCreatedFilterBox))
-        {
-            _kanbanCreatedFilter = (KanbanCreatedFilter)combo.SelectedIndex;
-        }
-        else
-        {
-            return;
-        }
-        RefreshKanbanFilteredView();
-    }
-
-    private void KanbanSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready || _updatingKanbanFilters) return;
-        _kanbanSearch = KanbanSearchBox.Text.Trim();
-        RefreshKanbanFilteredView();
-    }
-
-    private void KanbanReset_Click(object sender, RoutedEventArgs e)
-    {
-        _updatingKanbanFilters = true;
-        _updatingTagFilters = true;
-        try
-        {
-            KanbanDueFilterBox.SelectedIndex = (int)KanbanDueFilter.Today;
-            KanbanPriorityFilterBox.SelectedIndex = (int)KanbanPriorityFilter.All;
-            KanbanCreatedFilterBox.SelectedIndex = (int)KanbanCreatedFilter.All;
-            KanbanTagFilterBox.SelectedIndex = 0;
-            KanbanSearchBox.Text = string.Empty;
-            _kanbanDueFilter = KanbanDueFilter.Today;
-            _kanbanPriorityFilter = KanbanPriorityFilter.All;
-            _kanbanCreatedFilter = KanbanCreatedFilter.All;
-            _kanbanTag = null;
-            _kanbanSearch = string.Empty;
-        }
-        finally
-        {
-            _updatingKanbanFilters = false;
-            _updatingTagFilters = false;
-        }
-        RefreshKanbanFilteredView();
-    }
-
-    private void RefreshKanbanFilteredView()
-    {
-        UpdateKanbanResetButton();
-        if (_view != ViewFilter.Kanban) return;
-        RenderKanban();
-        UpdateHeader();
-    }
-
-    private void UpdateKanbanResetButton()
-    {
-        if (KanbanResetButton is null) return;
-        KanbanResetButton.IsEnabled = _kanbanDueFilter != KanbanDueFilter.Today
-            || _kanbanPriorityFilter != KanbanPriorityFilter.All
-            || _kanbanCreatedFilter != KanbanCreatedFilter.All
-            || _kanbanTag is not null
-            || !string.IsNullOrEmpty(_kanbanSearch);
-    }
-
     private List<TodoItem> GetKanbanTasks(TaskProgress status, KanbanSortMode mode, bool applyFilters = true)
     {
         var query = _all.Where(t => t.Progress == status);
-        if (applyFilters) query = query.Where(MatchesKanbanFilters);
+        if (applyFilters) query = query.Where(t => MatchesTaskFilters(t, _kanbanFilters));
         query = mode switch
         {
             KanbanSortMode.Created => query
@@ -2241,7 +2124,7 @@ public sealed partial class MainWindow : Window
     {
         var full = GetKanbanTasks(task.Progress, KanbanSortMode.Manual, applyFilters: false);
         for (var i = 0; i < full.Count; i++) full[i].ManualOrder = i;
-        var visible = full.Where(MatchesKanbanFilters).ToList();
+        var visible = full.Where(t => MatchesTaskFilters(t, _kanbanFilters)).ToList();
         var index = visible.IndexOf(task);
         var newIndex = index + delta;
         if (index < 0 || newIndex < 0 || newIndex >= visible.Count) return;
@@ -2539,11 +2422,11 @@ public sealed partial class MainWindow : Window
             var date = _summaryStart.AddDays(i);
             created[i] = _all.Count(t =>
                 !t.IsRecurrenceGenerated
-                && HasTag(t, _summaryTag)
+                && MatchesTaskFilters(t, _summaryFilters)
                 && DateOnly.FromDateTime(t.CreatedAt) == date);
             completed[i] = _all.Count(t =>
                 t.CompletedAt.HasValue
-                && HasTag(t, _summaryTag)
+                && MatchesTaskFilters(t, _summaryFilters)
                 && DateOnly.FromDateTime(t.CompletedAt.Value) == date);
         }
         return (created, completed);
@@ -2559,9 +2442,9 @@ public sealed partial class MainWindow : Window
         SummaryCreatedTotal.Text = createdTotal.ToString();
         SummaryCompletedTotal.Text = completedTotal.ToString();
         SummaryRangeText.Text = $"{_summaryStart:yyyy-MM-dd} 至 {_summaryEnd:yyyy-MM-dd} · 共 {days} 天";
-        SummaryEmptyHint.Text = _summaryTag is null
+        SummaryEmptyHint.Text = _summaryFilters.IsDefault
             ? "该时间段内还没有任务记录"
-            : $"该时间段内没有 #{_summaryTag} 的任务记录";
+            : "该时间段内没有符合筛选条件的任务记录";
         SummaryEmptyHint.Visibility = createdTotal + completedTotal == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -2731,17 +2614,19 @@ public sealed partial class MainWindow : Window
         return false;
     }
 
-    private async Task OpenTaskEditorAsync(TodoItem task)
+    private async Task OpenTaskEditorAsync(TodoItem task) => await OpenTaskDialogAsync(task, null);
+
+    private async Task OpenTaskDialogAsync(TodoItem? task, DateOnly? defaultDueDate)
     {
         if (_editDialogOpen) return;
         _editDialogOpen = true;
         try
         {
-            await OpenEditDialog(task);
+            await ShowTaskDialog(task, defaultDueDate);
         }
         catch (Exception ex)
         {
-            ShowToast("打开编辑窗口失败：" + ex.Message, canUndo: false, seconds: 6);
+            ShowToast("打开任务窗口失败：" + ex.Message, canUndo: false, seconds: 6);
         }
         finally
         {
@@ -2749,16 +2634,29 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task OpenEditDialog(TodoItem task)
+    private async Task ShowTaskDialog(TodoItem? task, DateOnly? defaultDueDate)
     {
+        var isNew = task is null;
+        var idPrefix = isNew ? "NewTask" : "Edit";
+        var initialDue = isNew ? defaultDueDate : task!.DueDate;
+        var initialPriority = isNew ? 0 : task!.Priority;
+        var initialRecurrence = isNew ? RecurrenceType.None : task!.Recurrence;
+        var initialTags = isNew ? new List<string>() : task!.Tags;
+        var initialReminderEnabled = isNew
+            ? initialDue.HasValue
+            : task!.DueDate.HasValue && task.ReminderEnabled;
+        var initialReminderTime = isNew
+            ? TodoItem.DefaultReminderTime.ToTimeSpan()
+            : task!.EffectiveReminderTime.ToTimeSpan();
+
         var titleBox = new TextBox
         {
             Header = "标题",
             PlaceholderText = "任务标题",
             MaxLength = 200,
-            Text = task.Title,
+            Text = isNew ? string.Empty : task!.Title,
         };
-        AutomationProperties.SetAutomationId(titleBox, "EditTitleBox");
+        AutomationProperties.SetAutomationId(titleBox, idPrefix + "TitleBox");
 
         var notesBox = new TextBox
         {
@@ -2769,9 +2667,9 @@ public sealed partial class MainWindow : Window
             Height = 84,
             VerticalContentAlignment = VerticalAlignment.Top,
             MaxLength = 2000,
-            Text = task.Notes,
+            Text = isNew ? string.Empty : task!.Notes,
         };
-        AutomationProperties.SetAutomationId(notesBox, "EditNotesBox");
+        AutomationProperties.SetAutomationId(notesBox, idPrefix + "NotesBox");
 
         var duePicker = new CalendarDatePicker
         {
@@ -2779,43 +2677,44 @@ public sealed partial class MainWindow : Window
             PlaceholderText = "未设置",
             DateFormat = "{year.full}-{month.integer(2)}-{day.integer(2)}",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Date = task.DueDate.HasValue
-            ? new DateTimeOffset(task.DueDate.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local))
-            : null,
+            Date = initialDue.HasValue ? ToDateTimeOffset(initialDue.Value) : null,
         };
-        AutomationProperties.SetAutomationId(duePicker, "EditDuePicker");
+        AutomationProperties.SetAutomationId(duePicker, idPrefix + "DuePicker");
 
         var priorityBox = new ComboBox
         {
             Header = "优先级",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = task.Priority,
+            SelectedIndex = initialPriority,
         };
         foreach (var label in new[] { "无优先级", "低优先级", "中优先级", "高优先级" })
         {
             priorityBox.Items.Add(label);
         }
-        AutomationProperties.SetAutomationId(priorityBox, "EditPriorityBox");
+        AutomationProperties.SetAutomationId(priorityBox, idPrefix + "PriorityBox");
 
         var repeatBox = new ComboBox
         {
             Header = "重复",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = (int)task.Recurrence,
+            SelectedIndex = (int)initialRecurrence,
         };
         foreach (var label in new[] { "不重复", "每天", "工作日", "周末", "每周", "每月" })
         {
             repeatBox.Items.Add(label);
         }
-        AutomationProperties.SetAutomationId(repeatBox, "EditRepeatBox");
+        AutomationProperties.SetAutomationId(repeatBox, idPrefix + "RepeatBox");
 
-        var tagSelector = new TagSelector("EditTagDropDown", "选择任务标签", "标签库为空，请先在主界面「管理标签」中添加。");
+        var tagSelector = new TagSelector(
+            idPrefix + "TagDropDown",
+            "选择任务标签",
+            isNew ? "标签库为空，请先在左侧点击「管理标签」添加。" : "标签库为空，请先在主界面「管理标签」中添加。");
         tagSelector.Button.HorizontalAlignment = HorizontalAlignment.Stretch;
         tagSelector.Button.Height = 36;
         tagSelector.Button.MinHeight = 36;
         tagSelector.Button.Padding = new Thickness(10, 0, 8, 0);
         tagSelector.SetOptions(CollectTags());
-        tagSelector.SetSelection(task.Tags);
+        tagSelector.SetSelection(initialTags);
         var tagHeader = new TextBlock
         {
             Text = "标签",
@@ -2839,23 +2738,23 @@ public sealed partial class MainWindow : Window
             Header = "到期提醒",
             OnContent = "开启",
             OffContent = "关闭",
-            IsOn = task.DueDate.HasValue && task.ReminderEnabled,
-            IsEnabled = task.DueDate.HasValue,
+            IsOn = initialReminderEnabled,
+            IsEnabled = initialDue.HasValue,
             MinWidth = 0,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        AutomationProperties.SetAutomationId(reminderToggle, "EditReminderToggle");
+        AutomationProperties.SetAutomationId(reminderToggle, idPrefix + "ReminderToggle");
 
         var reminderPicker = new TimePicker
         {
             Header = "提醒时间",
             ClockIdentifier = "24HourClock",
             MinuteIncrement = 1,
-            SelectedTime = task.EffectiveReminderTime.ToTimeSpan(),
-            IsEnabled = task.DueDate.HasValue && task.ReminderEnabled,
+            SelectedTime = initialReminderTime,
+            IsEnabled = initialReminderEnabled && initialDue.HasValue,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        AutomationProperties.SetAutomationId(reminderPicker, "EditReminderPicker");
+        AutomationProperties.SetAutomationId(reminderPicker, idPrefix + "ReminderPicker");
 
         reminderToggle.Toggled += (_, _) =>
         {
@@ -2916,12 +2815,14 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot,
-            Title = "编辑任务",
-            PrimaryButtonText = "保存",
+            Title = isNew ? "新建任务" : "编辑任务",
+            PrimaryButtonText = isNew ? "创建" : "保存",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Primary,
             Content = panel,
         };
+        TodoItem? createdTask = null;
+        dialog.Opened += (_, _) => titleBox.Focus(FocusState.Programmatic);
         dialog.PrimaryButtonClick += (_, args) =>
         {
             var title = titleBox.Text.Trim();
@@ -2932,9 +2833,6 @@ public sealed partial class MainWindow : Window
                 errorText.Visibility = Visibility.Visible;
                 return;
             }
-            task.Title = title;
-            task.Notes = notesBox.Text.Trim();
-            task.Priority = priorityBox.SelectedIndex is >= 0 and <= 3 ? priorityBox.SelectedIndex : 0;
             var newDueDate = duePicker.Date.HasValue
                 ? DateOnly.FromDateTime(duePicker.Date.Value.DateTime)
                 : (DateOnly?)null;
@@ -2948,34 +2846,72 @@ public sealed partial class MainWindow : Window
                 errorText.Visibility = Visibility.Visible;
                 return;
             }
-            task.Tags = tagSelector.SelectedTags.ToList();
+
+            var notes = notesBox.Text.Trim();
+            var priority = priorityBox.SelectedIndex is >= 0 and <= 3 ? priorityBox.SelectedIndex : 0;
+            var newTags = tagSelector.SelectedTags.ToList();
             var newReminderEnabled = newDueDate.HasValue && reminderToggle.IsOn;
             var picked = reminderPicker.SelectedTime ?? TodoItem.DefaultReminderTime.ToTimeSpan();
             var newReminderTime = new TimeOnly(picked.Hours, picked.Minutes);
-            var scheduleChanged = task.DueDate != newDueDate
-                || task.ReminderEnabled != newReminderEnabled
-                || (newReminderEnabled && task.EffectiveReminderTime != newReminderTime);
 
-            task.DueDate = newDueDate;
-            task.ReminderEnabled = newReminderEnabled;
-            task.ReminderTime = newDueDate.HasValue ? newReminderTime : null;
-            task.Recurrence = newRecurrence;
-            if (newRecurrence == RecurrenceType.None)
+            if (isNew)
             {
-                task.RecurrenceSeriesId = null;
+                var now = DateTime.Now;
+                var created = new TodoItem
+                {
+                    Title = title,
+                    Notes = notes,
+                    Priority = priority,
+                    DueDate = newDueDate,
+                    CreatedAt = now,
+                    ManualOrder = _all.Count == 0 ? 0 : _all.Max(t => t.ManualOrder) + 1,
+                    Recurrence = newRecurrence,
+                    RecurrenceSeriesId = newRecurrence == RecurrenceType.None ? null : Guid.NewGuid().ToString("N"),
+                    IsRecurrenceGenerated = false,
+                    Tags = newTags,
+                    ReminderEnabled = newReminderEnabled,
+                    ReminderTime = newDueDate.HasValue ? newReminderTime : null,
+                };
+                // A brand-new task whose default reminder time has already passed should not
+                // immediately ping the user; an explicitly scheduled future reminder still fires.
+                if (created.ReminderAt.HasValue && created.ReminderAt.Value <= now)
+                {
+                    created.ReminderNotifiedAt = now;
+                }
+                _all.Add(created);
+                createdTask = created;
             }
-            else if (string.IsNullOrWhiteSpace(task.RecurrenceSeriesId))
+            else
             {
-                task.RecurrenceSeriesId = Guid.NewGuid().ToString("N");
+                var existing = task!;
+                var scheduleChanged = existing.DueDate != newDueDate
+                    || existing.ReminderEnabled != newReminderEnabled
+                    || (newReminderEnabled && existing.EffectiveReminderTime != newReminderTime);
+                existing.Title = title;
+                existing.Notes = notes;
+                existing.Priority = priority;
+                existing.Tags = newTags;
+                existing.DueDate = newDueDate;
+                existing.ReminderEnabled = newReminderEnabled;
+                existing.ReminderTime = newDueDate.HasValue ? newReminderTime : null;
+                existing.Recurrence = newRecurrence;
+                if (newRecurrence == RecurrenceType.None)
+                {
+                    existing.RecurrenceSeriesId = null;
+                }
+                else if (string.IsNullOrWhiteSpace(existing.RecurrenceSeriesId))
+                {
+                    existing.RecurrenceSeriesId = Guid.NewGuid().ToString("N");
+                }
+                if (scheduleChanged) existing.ReminderNotifiedAt = null;
             }
-            if (scheduleChanged) task.ReminderNotifiedAt = null;
             SaveTasks();
             RefreshAll();
         };
 
         await dialog.ShowAsync();
+        if (createdTask is not null) ShowCreatedTaskToast(createdTask);
     }
-
     /// <summary>
     /// Multi-select tag dropdown backed by the tag catalog. Tags are only chosen here;
     /// creating and deleting tag definitions happens in the tag manager.
@@ -3156,11 +3092,33 @@ public sealed partial class MainWindow : Window
     private static SolidColorBrush Brush(byte r, byte g, byte b) =>
         new(Color.FromArgb(255, r, g, b));
 
+    public void BringToForeground()
+    {
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            ShowWindow(hwnd, SW_RESTORE);
+            Activate();
+            SetForegroundWindow(hwnd);
+        }
+        catch
+        {
+            // Bringing an existing window forward is best-effort.
+        }
+    }
+
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
+    private const int SW_RESTORE = 9;
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);

@@ -243,30 +243,55 @@
                         </Button>
                     </StackPanel>
 
-                    <!-- Daily progress card -->
-                    <Border
-                        Grid.Row="2"
-                        Background="#F3F7FF"
-                        CornerRadius="12"
-                        Padding="14,12">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="今日进度" FontSize="12" Foreground="#5B6B8C" VerticalAlignment="Center" />
-                            <ProgressBar
-                                x:Name="TodayProgress"
-                                Minimum="0"
-                                Maximum="1"
-                                Value="0"
-                                Height="6"
-                                Foreground="#3B6FF5"
-                                Background="#DCE7FF" />
-                            <TextBlock
-                                x:Name="ProgressHint"
-                                Text="今天还没有任务"
-                                FontSize="11"
-                                Foreground="#8A97AD"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
+                    <!-- Sidebar footer: progress, tag manager, and the single create entry -->
+                    <StackPanel Grid.Row="2" Spacing="10">
+                        <Border
+                            Background="#F3F7FF"
+                            CornerRadius="12"
+                            Padding="14,12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="今日进度" FontSize="12" Foreground="#5B6B8C" VerticalAlignment="Center" />
+                                <ProgressBar
+                                    x:Name="TodayProgress"
+                                    Minimum="0"
+                                    Maximum="1"
+                                    Value="0"
+                                    Height="6"
+                                    Foreground="#3B6FF5"
+                                    Background="#DCE7FF" />
+                                <TextBlock
+                                    x:Name="ProgressHint"
+                                    Text="今天还没有任务"
+                                    FontSize="11"
+                                    Foreground="#8A97AD"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <HyperlinkButton
+                            x:Name="ManageTagsButton"
+                            Content="管理标签"
+                            Click="ManageTags_Click"
+                            Padding="4,2"
+                            FontSize="12"
+                            Foreground="#64748B"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.Name="管理标签" />
+                        <Button
+                            x:Name="NewTaskButton"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="NewTaskButton_Click"
+                            Height="42"
+                            MinHeight="42"
+                            HorizontalAlignment="Stretch"
+                            CornerRadius="10"
+                            AutomationProperties.Name="新建任务"
+                            ToolTipService.ToolTip="新建任务">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE710;" FontSize="13" />
+                                <TextBlock Text="新建任务" FontSize="14" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -347,191 +372,117 @@
                         </Border>
                     </Grid>
 
-                    <!-- Quick add bar -->
+                    <!-- Shared task filters: each view keeps its own filter state -->
                     <Border
                         Grid.Row="1"
                         Background="#FFFFFF"
-                        CornerRadius="16"
+                        CornerRadius="12"
                         BorderBrush="#E5EBF5"
                         BorderThickness="1"
-                        Padding="16,14,16,12">
-                        <StackPanel Spacing="10">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox
-                                    x:Name="NewTaskBox"
-                                    PlaceholderText="添加任务，按 Enter 快速创建…"
-                                    BorderThickness="0"
-                                    Background="#F5F7FB"
-                                    CornerRadius="10"
-                                    FontSize="14"
-                                    Padding="12,10"
-                                    VerticalAlignment="Center"
-                                    KeyDown="NewTaskBox_KeyDown"
-                                    TextChanged="NewTaskBox_TextChanged" />
-                                <Grid
-                                    x:Name="NewTagSelectorHost"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center" />
-                                <Button
-                                    x:Name="ManageTagsButton"
-                                    Grid.Column="2"
-                                    Height="42"
-                                    MinHeight="42"
-                                    Padding="11,0"
-                                    CornerRadius="10"
-                                    Background="#F5F7FB"
-                                    Foreground="#5B6B8C"
-                                    BorderThickness="0"
-                                    FontSize="12"
-                                    VerticalAlignment="Center"
-                                    Click="ManageTags_Click"
-                                    ToolTipService.ToolTip="管理标签"
-                                    AutomationProperties.Name="管理标签">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE8EC;" FontSize="12" VerticalAlignment="Center" />
-                                        <TextBlock Text="管理标签" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                                <Button
-                                    x:Name="AddButton"
-                                    Grid.Column="3"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    Click="AddButton_Click"
-                                    IsEnabled="False"
-                                    Padding="16,10"
-                                    CornerRadius="10"
-                                    VerticalAlignment="Stretch">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon Glyph="&#xE710;" FontSize="13" />
-                                        <TextBlock Text="添加" FontSize="14" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <TextBlock
-                                    Text="安排"
-                                    FontSize="12"
-                                    Foreground="#9AA5B8"
-                                    VerticalAlignment="Center"
-                                    Margin="2,0,2,0" />
-                                <ToggleButton
-                                    x:Name="TodayChip"
-                                    Content="今天"
-                                    Click="TodayChip_Click"
-                                    MinWidth="0"
-                                    MinHeight="32"
-                                    Padding="12,5"
-                                    CornerRadius="16"
-                                    FontSize="12" />
-                                <ToggleButton
-                                    x:Name="TomorrowChip"
-                                    Content="明天"
-                                    Click="TomorrowChip_Click"
-                                    MinWidth="0"
-                                    MinHeight="32"
-                                    Padding="12,5"
-                                    CornerRadius="16"
-                                    FontSize="12" />
-                                <CalendarDatePicker
-                                    x:Name="NewDatePicker"
-                                    PlaceholderText="其他日期"
-                                    DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"
-                                    DateChanged="NewDatePicker_DateChanged"
-                                    Width="146"
-                                    MinHeight="32"
-                                    Height="32"
-                                    FontSize="12"
-                                    VerticalAlignment="Center"
-                                    BorderThickness="0" />
-                                <Border Width="1" Height="18" Background="#E2E8F0" Margin="4,0" VerticalAlignment="Center" />
-                                <TextBlock
-                                    Text="优先级"
-                                    FontSize="12"
-                                    Foreground="#9AA5B8"
-                                    VerticalAlignment="Center"
-                                    Margin="0,0,2,0" />
+                        Padding="12,8"
+                        AutomationProperties.AutomationId="TaskFilterBar">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="到期" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" />
                                 <ComboBox
-                                    x:Name="NewPriorityBox"
-                                    SelectedIndex="0"
-                                    Width="132"
-                                    MinHeight="32"
-                                    Height="32"
-                                    FontSize="12"
-                                    CornerRadius="8"
-                                    VerticalAlignment="Center">
-                                    <ComboBoxItem Content="无优先级" />
-                                    <ComboBoxItem Content="低优先级" />
-                                    <ComboBoxItem Content="中优先级" />
-                                    <ComboBoxItem Content="高优先级" />
-                                </ComboBox>
-                                <TextBlock
-                                    Text="重复"
-                                    FontSize="12"
-                                    Foreground="#9AA5B8"
-                                    VerticalAlignment="Center"
-                                    Margin="4,0,2,0" />
-                                <ComboBox
-                                    x:Name="NewRepeatBox"
-                                    SelectedIndex="0"
+                                    x:Name="FilterDueBox"
                                     Width="108"
-                                    MinHeight="32"
-                                    Height="32"
-                                    FontSize="12"
+                                    Height="30"
+                                    MinHeight="30"
+                                    FontSize="11.5"
                                     CornerRadius="8"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="重复周期">
-                                    <ComboBoxItem Content="不重复" />
-                                    <ComboBoxItem Content="每天" />
-                                    <ComboBoxItem Content="工作日" />
-                                    <ComboBoxItem Content="周末" />
-                                    <ComboBoxItem Content="每周" />
-                                    <ComboBoxItem Content="每月" />
+                                    SelectedIndex="1"
+                                    SelectionChanged="Filter_SelectionChanged"
+                                    AutomationProperties.Name="按到期时间筛选">
+                                    <ComboBoxItem Content="今天到期" />
+                                    <ComboBoxItem Content="全部日期" />
+                                    <ComboBoxItem Content="已逾期" />
+                                    <ComboBoxItem Content="明天到期" />
+                                    <ComboBoxItem Content="未来7天" />
+                                    <ComboBoxItem Content="无日期" />
+                                    <ComboBoxItem Content="今天及逾期" />
                                 </ComboBox>
+                                <TextBlock Text="优先级" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <ComboBox
+                                    x:Name="FilterPriorityBox"
+                                    Width="104"
+                                    Height="30"
+                                    MinHeight="30"
+                                    FontSize="11.5"
+                                    CornerRadius="8"
+                                    SelectedIndex="0"
+                                    SelectionChanged="Filter_SelectionChanged"
+                                    AutomationProperties.Name="按优先级筛选">
+                                    <ComboBoxItem Content="全部优先级" />
+                                    <ComboBoxItem Content="高优先级" />
+                                    <ComboBoxItem Content="中优先级" />
+                                    <ComboBoxItem Content="低优先级" />
+                                    <ComboBoxItem Content="无优先级" />
+                                </ComboBox>
+                                <TextBlock Text="创建时间" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <ComboBox
+                                    x:Name="FilterCreatedBox"
+                                    Width="100"
+                                    Height="30"
+                                    MinHeight="30"
+                                    FontSize="11.5"
+                                    CornerRadius="8"
+                                    SelectedIndex="0"
+                                    SelectionChanged="Filter_SelectionChanged"
+                                    AutomationProperties.Name="按创建时间筛选">
+                                    <ComboBoxItem Content="全部时间" />
+                                    <ComboBoxItem Content="今天创建" />
+                                    <ComboBoxItem Content="最近7天" />
+                                    <ComboBoxItem Content="最近30天" />
+                                </ComboBox>
+                                <TextBlock Text="标签" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <ComboBox
+                                    x:Name="FilterTagBox"
+                                    Width="100"
+                                    Height="30"
+                                    MinHeight="30"
+                                    FontSize="11.5"
+                                    CornerRadius="8"
+                                    SelectedIndex="0"
+                                    SelectionChanged="Filter_SelectionChanged"
+                                    AutomationProperties.Name="按标签筛选" />
+                                <TextBox
+                                    x:Name="FilterSearchBox"
+                                    Width="124"
+                                    Height="30"
+                                    MinHeight="30"
+                                    FontSize="11.5"
+                                    CornerRadius="8"
+                                    Background="#F5F7FB"
+                                    BorderThickness="0"
+                                    Padding="9,5,9,5"
+                                    VerticalAlignment="Center"
+                                    PlaceholderText="搜索标题、备注或标签…"
+                                    TextChanged="FilterSearchBox_TextChanged"
+                                    AutomationProperties.Name="搜索任务" />
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Task list -->
-                    <Grid x:Name="ListArea" Grid.Row="2" Margin="0,18,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <StackPanel
-                            x:Name="ListTagFilterPanel"
-                            Grid.Row="0"
-                            Orientation="Horizontal"
-                            Spacing="6"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Margin="0,0,0,10"
-                            Visibility="Collapsed">
-                            <TextBlock
-                                Text="标签"
-                                FontSize="11.5"
-                                Foreground="#7B879B"
-                                VerticalAlignment="Center" />
-                            <ComboBox
-                                x:Name="ListTagFilterBox"
-                                Width="132"
+                            <Button
+                                x:Name="FilterResetButton"
+                                Content="重置"
+                                Click="FilterReset_Click"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
                                 Height="30"
                                 MinHeight="30"
+                                Padding="12,0"
                                 FontSize="11.5"
                                 CornerRadius="8"
-                                SelectedIndex="0"
-                                SelectionChanged="TagFilter_SelectionChanged"
-                                AutomationProperties.Name="按标签筛选列表" />
-                        </StackPanel>
+                                Background="#F1F5FB"
+                                Foreground="#475569"
+                                BorderThickness="0"
+                                IsEnabled="False"
+                                AutomationProperties.Name="重置筛选" />
+                        </Grid>
+                    </Border>
+                    <!-- Task list -->
+                    <Grid x:Name="ListArea" Grid.Row="2" Margin="0,18,0,0">
                         <ScrollViewer
                             x:Name="TaskScroll"
-                            Grid.Row="1"
                             VerticalScrollBarVisibility="Auto"
                             HorizontalScrollBarVisibility="Disabled">
                             <ItemsRepeater x:Name="TaskRepeater">
@@ -698,7 +649,6 @@
 
                         <StackPanel
                             x:Name="EmptyState"
-                            Grid.Row="1"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Spacing="10"
@@ -845,30 +795,7 @@
                                                     FontSize="12"
                                                     Foreground="#7B879B" />
                                             </StackPanel>
-                                            <StackPanel
-                                                x:Name="CalendarTagFilterPanel"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Orientation="Horizontal"
-                                                Spacing="5"
-                                                Visibility="Collapsed">
-                                                <TextBlock
-                                                    Text="标签"
-                                                    FontSize="11.5"
-                                                    Foreground="#7B879B"
-                                                    VerticalAlignment="Center" />
-                                                <ComboBox
-                                                    x:Name="CalendarTagFilterBox"
-                                                    Width="112"
-                                                    Height="30"
-                                                    MinHeight="30"
-                                                    FontSize="11.5"
-                                                    CornerRadius="8"
-                                                    SelectedIndex="0"
-                                                    SelectionChanged="TagFilter_SelectionChanged"
-                                                    AutomationProperties.Name="按标签筛选日历" />
-                                            </StackPanel>
-                                        </Grid>
+</Grid>
 
                                         <Border Grid.Row="1" Height="1" Background="#E3EAF5" Margin="0,12,0,12" />
 
@@ -1051,119 +978,7 @@
 
                     <!-- Kanban view -->
                     <Grid x:Name="KanbanArea" Grid.Row="2" Margin="0,18,0,0" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <!-- Kanban filters -->
-                        <Border
-                            Grid.Row="0"
-                            Background="#FFFFFF"
-                            CornerRadius="12"
-                            BorderBrush="#E5EBF5"
-                            BorderThickness="1"
-                            Padding="12,8"
-                            Margin="0,0,0,12">
-                            <Grid>
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <TextBlock Text="到期" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" />
-                                    <ComboBox
-                                        x:Name="KanbanDueFilterBox"
-                                        Width="100"
-                                        Height="30"
-                                        MinHeight="30"
-                                        FontSize="11.5"
-                                        CornerRadius="8"
-                                        SelectedIndex="0"
-                                        SelectionChanged="KanbanFilter_SelectionChanged"
-                                        AutomationProperties.Name="按到期时间筛选">
-                                        <ComboBoxItem Content="今天到期" />
-                                        <ComboBoxItem Content="全部日期" />
-                                        <ComboBoxItem Content="已逾期" />
-                                        <ComboBoxItem Content="明天到期" />
-                                        <ComboBoxItem Content="未来7天" />
-                                        <ComboBoxItem Content="无日期" />
-                                    </ComboBox>
-                                    <TextBlock Text="优先级" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                    <ComboBox
-                                        x:Name="KanbanPriorityFilterBox"
-                                        Width="104"
-                                        Height="30"
-                                        MinHeight="30"
-                                        FontSize="11.5"
-                                        CornerRadius="8"
-                                        SelectedIndex="0"
-                                        SelectionChanged="KanbanFilter_SelectionChanged"
-                                        AutomationProperties.Name="按优先级筛选">
-                                        <ComboBoxItem Content="全部优先级" />
-                                        <ComboBoxItem Content="高优先级" />
-                                        <ComboBoxItem Content="中优先级" />
-                                        <ComboBoxItem Content="低优先级" />
-                                        <ComboBoxItem Content="无优先级" />
-                                    </ComboBox>
-                                    <TextBlock Text="创建时间" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                    <ComboBox
-                                        x:Name="KanbanCreatedFilterBox"
-                                        Width="100"
-                                        Height="30"
-                                        MinHeight="30"
-                                        FontSize="11.5"
-                                        CornerRadius="8"
-                                        SelectedIndex="0"
-                                        SelectionChanged="KanbanFilter_SelectionChanged"
-                                        AutomationProperties.Name="按创建时间筛选">
-                                        <ComboBoxItem Content="全部时间" />
-                                        <ComboBoxItem Content="今天创建" />
-                                        <ComboBoxItem Content="最近7天" />
-                                        <ComboBoxItem Content="最近30天" />
-                                    </ComboBox>
-                                    <TextBlock Text="标签" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
-                                    <ComboBox
-                                        x:Name="KanbanTagFilterBox"
-                                        Width="100"
-                                        Height="30"
-                                        MinHeight="30"
-                                        FontSize="11.5"
-                                        CornerRadius="8"
-                                        SelectedIndex="0"
-                                        SelectionChanged="TagFilter_SelectionChanged"
-                                        AutomationProperties.Name="按标签筛选看板" />
-                                    <TextBox
-                                        x:Name="KanbanSearchBox"
-                                        Width="118"
-                                        Height="30"
-                                        MinHeight="30"
-                                        FontSize="11.5"
-                                        CornerRadius="8"
-                                        Background="#F5F7FB"
-                                        BorderThickness="0"
-                                        Padding="9,5,9,5"
-                                        VerticalAlignment="Center"
-                                        PlaceholderText="搜索标题或标签…"
-                                        TextChanged="KanbanSearchBox_TextChanged"
-                                        AutomationProperties.Name="搜索看板任务" />
-                                </StackPanel>
-                                <Button
-                                    x:Name="KanbanResetButton"
-                                    Content="重置"
-                                    Click="KanbanReset_Click"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    Height="30"
-                                    MinHeight="30"
-                                    Padding="12,0"
-                                    FontSize="11.5"
-                                    CornerRadius="8"
-                                    Background="#F1F5FB"
-                                    Foreground="#475569"
-                                    BorderThickness="0"
-                                    IsEnabled="False"
-                                    AutomationProperties.Name="重置看板筛选" />
-                            </Grid>
-                        </Border>
-
-                        <Grid Grid.Row="1" ColumnSpacing="14">
+                        <Grid ColumnSpacing="14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
@@ -1343,19 +1158,6 @@
                                         <TextBlock Text="按天统计新建与完成的任务数量" FontSize="12" Foreground="#7B879B" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <TextBlock Text="标签" FontSize="12" Foreground="#7B879B" VerticalAlignment="Center" />
-                                            <ComboBox
-                                                x:Name="SummaryTagFilterBox"
-                                                Width="124"
-                                                Height="30"
-                                                MinHeight="30"
-                                                FontSize="11.5"
-                                                CornerRadius="8"
-                                                SelectedIndex="0"
-                                                SelectionChanged="TagFilter_SelectionChanged"
-                                                AutomationProperties.Name="按标签筛选总结" />
-                                        </StackPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <Ellipse Width="8" Height="8" Fill="#3B6FF5" VerticalAlignment="Center" />
                                             <TextBlock Text="新建任务" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" />

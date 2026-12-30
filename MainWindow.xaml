@@ -1,0 +1,1488 @@
+<Window
+    x:Class="TickTickLite.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:TickTickLite.Models"
+    Title="滴答待办 · 简易版">
+
+    <Grid x:Name="RootGrid" Background="#F4F6FB">
+        <Grid.Resources>
+            <Style x:Key="CheckButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="17" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="RowIconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="32" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Foreground" Value="#94A3B8" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="CalendarDayButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="RootGrid" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverOverlay.Background" Value="#140B2B6B" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverOverlay.Background" Value="#260B2B6B" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootGrid.Opacity" Value="0.5" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Border
+                                    x:Name="HoverOverlay"
+                                    Background="Transparent"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    IsHitTestVisible="False" />
+                                <ContentPresenter
+                                    Content="{TemplateBinding Content}"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="SummaryPresetButtonStyle" TargetType="Button">
+                <Setter Property="Height" Value="30" />
+                <Setter Property="MinHeight" Value="30" />
+                <Setter Property="Padding" Value="11,0" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Background" Value="#F1F5FB" />
+                <Setter Property="Foreground" Value="#475569" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </Grid.Resources>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom title bar (drag region + caption buttons supplied by Windows) -->
+        <Border
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Background="#FFFFFF"
+            BorderBrush="#E6ECF5"
+            BorderThickness="0,0,0,1">
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="10"
+                Margin="20,0,0,0"
+                VerticalAlignment="Center">
+                <Border Width="26" Height="26" CornerRadius="8" Background="#3B6FF5">
+                    <FontIcon
+                        Glyph="&#xE73E;"
+                        FontSize="12"
+                        Foreground="White"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center" />
+                </Border>
+                <TextBlock
+                    Text="滴答待办"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Foreground="#1F2937"
+                    VerticalAlignment="Center" />
+                <Border Background="#EEF3FF" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
+                    <TextBlock Text="简易版" FontSize="11" Foreground="#3B6FF5" />
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="228" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ============ Sidebar ============ -->
+            <Border
+                Grid.Column="0"
+                Background="#FFFFFF"
+                BorderBrush="#E6ECF5"
+                BorderThickness="0,0,1,0">
+                <Grid Padding="16,20,16,18">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Spacing="4">
+                        <TextBlock
+                            Text="我的视图"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="#98A2B3"
+                            Margin="10,0,0,8" />
+
+                        <Button
+                            x:Name="NavToday"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="Nav_Click"
+                            Tag="Today"
+                            AutomationProperties.Name="今天">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE787;" FontSize="16" />
+                                <TextBlock Grid.Column="1" Text="今天" FontSize="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavCalendar"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="Nav_Click"
+                            Tag="Calendar"
+                            AutomationProperties.Name="日历">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8BF;" FontSize="16" />
+                                <TextBlock Grid.Column="1" Text="日历" FontSize="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavKanban"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="Nav_Click"
+                            Tag="Kanban"
+                            AutomationProperties.Name="看板">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8A9;" FontSize="16" />
+                                <TextBlock Grid.Column="1" Text="看板" FontSize="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavAll"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="Nav_Click"
+                            Tag="All"
+                            AutomationProperties.Name="全部">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8FD;" FontSize="16" />
+                                <TextBlock Grid.Column="1" Text="全部" FontSize="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <Button
+                            x:Name="NavSummary"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="Nav_Click"
+                            Tag="Summary"
+                            AutomationProperties.Name="总结">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE9D2;" FontSize="16" />
+                                <TextBlock Grid.Column="1" Text="总结" FontSize="14" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Daily progress card -->
+                    <Border
+                        Grid.Row="2"
+                        Background="#F3F7FF"
+                        CornerRadius="12"
+                        Padding="14,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="今日进度" FontSize="12" Foreground="#5B6B8C" VerticalAlignment="Center" />
+                            <ProgressBar
+                                x:Name="TodayProgress"
+                                Minimum="0"
+                                Maximum="1"
+                                Value="0"
+                                Height="6"
+                                Foreground="#3B6FF5"
+                                Background="#DCE7FF" />
+                            <TextBlock
+                                x:Name="ProgressHint"
+                                Text="今天还没有任务"
+                                FontSize="11"
+                                Foreground="#8A97AD"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ============ Main content ============ -->
+            <Grid Grid.Column="1" x:Name="MainArea" Background="#F4F6FB">
+                <Grid Padding="36,26,36,22">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,18">
+                        <TextBlock
+                            x:Name="GreetingText"
+                            Text="晚上好，今天也从容一点。"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="#3B6FF5" />
+                        <TextBlock
+                            x:Name="ViewTitle"
+                            Text="今天"
+                            FontSize="34"
+                            FontWeight="Bold"
+                            Foreground="#16213A" />
+                        <TextBlock
+                            x:Name="ViewSubtitle"
+                            Text=""
+                            FontSize="13"
+                            Foreground="#7B879B" />
+                    </StackPanel>
+
+                    <!-- Quick add bar -->
+                    <Border
+                        Grid.Row="1"
+                        Background="#FFFFFF"
+                        CornerRadius="16"
+                        BorderBrush="#E5EBF5"
+                        BorderThickness="1"
+                        Padding="16,14,16,12">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="NewTaskBox"
+                                    PlaceholderText="添加任务，按 Enter 快速创建…"
+                                    BorderThickness="0"
+                                    Background="#F5F7FB"
+                                    CornerRadius="10"
+                                    FontSize="14"
+                                    Padding="12,10"
+                                    VerticalAlignment="Center"
+                                    KeyDown="NewTaskBox_KeyDown"
+                                    TextChanged="NewTaskBox_TextChanged" />
+                                <TextBox
+                                    x:Name="NewTagBox"
+                                    Grid.Column="1"
+                                    PlaceholderText="标签，用空格分隔"
+                                    BorderThickness="0"
+                                    Background="#F5F7FB"
+                                    CornerRadius="10"
+                                    FontSize="12"
+                                    Padding="10,10"
+                                    Width="154"
+                                    MaxLength="200"
+                                    VerticalAlignment="Center"
+                                    KeyDown="NewTaskBox_KeyDown"
+                                    AutomationProperties.Name="新任务标签" />
+                                <Button
+                                    x:Name="ManageTagsButton"
+                                    Grid.Column="2"
+                                    Height="42"
+                                    MinHeight="42"
+                                    Padding="11,0"
+                                    CornerRadius="10"
+                                    Background="#F5F7FB"
+                                    Foreground="#5B6B8C"
+                                    BorderThickness="0"
+                                    FontSize="12"
+                                    VerticalAlignment="Center"
+                                    Click="ManageTags_Click"
+                                    ToolTipService.ToolTip="管理标签"
+                                    AutomationProperties.Name="管理标签">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE8EC;" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="管理标签" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="AddButton"
+                                    Grid.Column="3"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Click="AddButton_Click"
+                                    IsEnabled="False"
+                                    Padding="16,10"
+                                    CornerRadius="10"
+                                    VerticalAlignment="Stretch">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE710;" FontSize="13" />
+                                        <TextBlock Text="添加" FontSize="14" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock
+                                    Text="安排"
+                                    FontSize="12"
+                                    Foreground="#9AA5B8"
+                                    VerticalAlignment="Center"
+                                    Margin="2,0,2,0" />
+                                <ToggleButton
+                                    x:Name="TodayChip"
+                                    Content="今天"
+                                    Click="TodayChip_Click"
+                                    MinWidth="0"
+                                    MinHeight="32"
+                                    Padding="12,5"
+                                    CornerRadius="16"
+                                    FontSize="12" />
+                                <ToggleButton
+                                    x:Name="TomorrowChip"
+                                    Content="明天"
+                                    Click="TomorrowChip_Click"
+                                    MinWidth="0"
+                                    MinHeight="32"
+                                    Padding="12,5"
+                                    CornerRadius="16"
+                                    FontSize="12" />
+                                <CalendarDatePicker
+                                    x:Name="NewDatePicker"
+                                    PlaceholderText="其他日期"
+                                    DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"
+                                    DateChanged="NewDatePicker_DateChanged"
+                                    Width="146"
+                                    MinHeight="32"
+                                    Height="32"
+                                    FontSize="12"
+                                    VerticalAlignment="Center"
+                                    BorderThickness="0" />
+                                <Border Width="1" Height="18" Background="#E2E8F0" Margin="4,0" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="优先级"
+                                    FontSize="12"
+                                    Foreground="#9AA5B8"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,2,0" />
+                                <ComboBox
+                                    x:Name="NewPriorityBox"
+                                    SelectedIndex="0"
+                                    Width="132"
+                                    MinHeight="32"
+                                    Height="32"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    VerticalAlignment="Center">
+                                    <ComboBoxItem Content="无优先级" />
+                                    <ComboBoxItem Content="低优先级" />
+                                    <ComboBoxItem Content="中优先级" />
+                                    <ComboBoxItem Content="高优先级" />
+                                </ComboBox>
+                                <TextBlock
+                                    Text="重复"
+                                    FontSize="12"
+                                    Foreground="#9AA5B8"
+                                    VerticalAlignment="Center"
+                                    Margin="4,0,2,0" />
+                                <ComboBox
+                                    x:Name="NewRepeatBox"
+                                    SelectedIndex="0"
+                                    Width="108"
+                                    MinHeight="32"
+                                    Height="32"
+                                    FontSize="12"
+                                    CornerRadius="8"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="重复周期">
+                                    <ComboBoxItem Content="不重复" />
+                                    <ComboBoxItem Content="每天" />
+                                    <ComboBoxItem Content="工作日" />
+                                    <ComboBoxItem Content="周末" />
+                                    <ComboBoxItem Content="每周" />
+                                    <ComboBoxItem Content="每月" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Task list -->
+                    <Grid x:Name="ListArea" Grid.Row="2" Margin="0,18,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel
+                            x:Name="ListTagFilterPanel"
+                            Grid.Row="0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,0,10"
+                            Visibility="Collapsed">
+                            <TextBlock
+                                Text="标签"
+                                FontSize="11.5"
+                                Foreground="#7B879B"
+                                VerticalAlignment="Center" />
+                            <ComboBox
+                                x:Name="ListTagFilterBox"
+                                Width="132"
+                                Height="30"
+                                MinHeight="30"
+                                FontSize="11.5"
+                                CornerRadius="8"
+                                SelectedIndex="0"
+                                SelectionChanged="TagFilter_SelectionChanged"
+                                AutomationProperties.Name="按标签筛选列表" />
+                        </StackPanel>
+                        <ScrollViewer
+                            x:Name="TaskScroll"
+                            Grid.Row="1"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                            <ItemsRepeater x:Name="TaskRepeater">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Spacing="8" />
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TodoItem">
+                                        <Border
+                                            Background="#FFFFFF"
+                                            CornerRadius="14"
+                                            BorderBrush="#E8EDF6"
+                                            BorderThickness="1"
+                                            Padding="12,11"
+                                            HorizontalAlignment="Stretch">
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button
+                                                    Grid.Column="0"
+                                                    Style="{StaticResource CheckButtonStyle}"
+                                                    Tag="{x:Bind}"
+                                                    Click="ToggleComplete_Click"
+                                                    ToolTipService.ToolTip="标记完成 / 取消完成"
+                                                    AutomationProperties.Name="切换完成状态"
+                                                    VerticalAlignment="Center">
+                                                    <Grid Width="22" Height="22">
+                                                        <Ellipse
+                                                            Fill="{x:Bind CircleFill, Mode=OneWay}"
+                                                            Stroke="{x:Bind CircleStroke, Mode=OneWay}"
+                                                            StrokeThickness="2" />
+                                                        <FontIcon
+                                                            Glyph="&#xE73E;"
+                                                            FontSize="11"
+                                                            Foreground="White"
+                                                            Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+
+                                                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        Text="{x:Bind Title, Mode=OneWay}"
+                                                        FontSize="15"
+                                                        Foreground="{x:Bind TitleForeground, Mode=OneWay}"
+                                                        TextWrapping="Wrap"
+                                                        TextDecorations="{x:Bind TitleDecorations, Mode=OneWay}" />
+                                                    <StackPanel
+                                                        Orientation="Horizontal"
+                                                        Spacing="8"
+                                                        Visibility="{x:Bind MetaVisibility, Mode=OneWay}">
+                                                        <Border
+                                                            Background="{x:Bind DueBackground, Mode=OneWay}"
+                                                            CornerRadius="6"
+                                                            Padding="7,2"
+                                                            Visibility="{x:Bind DueVisibility, Mode=OneWay}"
+                                                            VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                <FontIcon
+                                                                    Glyph="&#xE787;"
+                                                                    FontSize="11"
+                                                                    Foreground="{x:Bind DueForeground, Mode=OneWay}" />
+                                                                <TextBlock
+                                                                    Text="{x:Bind DueText, Mode=OneWay}"
+                                                                    FontSize="12"
+                                                                    Foreground="{x:Bind DueForeground, Mode=OneWay}" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <StackPanel
+                                                            Orientation="Horizontal"
+                                                            Spacing="3"
+                                                            Visibility="{x:Bind ReminderVisibility, Mode=OneWay}"
+                                                            VerticalAlignment="Center">
+                                                            <FontIcon
+                                                                Glyph="&#xEA8F;"
+                                                                FontSize="11"
+                                                                Foreground="#94A3B8"
+                                                                VerticalAlignment="Center" />
+                                                            <TextBlock
+                                                                Text="{x:Bind ReminderText, Mode=OneWay}"
+                                                                FontSize="12"
+                                                                Foreground="#64748B"
+                                                                VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <StackPanel
+                                                            Orientation="Horizontal"
+                                                            Spacing="3"
+                                                            Visibility="{x:Bind RecurrenceVisibility, Mode=OneWay}"
+                                                            ToolTipService.ToolTip="{x:Bind RecurrenceLabel, Mode=OneWay}"
+                                                            VerticalAlignment="Center">
+                                                            <FontIcon
+                                                                Glyph="&#xE8EE;"
+                                                                FontSize="11"
+                                                                Foreground="#64748B"
+                                                                VerticalAlignment="Center" />
+                                                            <TextBlock
+                                                                Text="{x:Bind RecurrenceLabel, Mode=OneWay}"
+                                                                FontSize="12"
+                                                                Foreground="#64748B"
+                                                                VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <FontIcon
+                                                            Glyph="&#xE70B;"
+                                                            FontSize="13"
+                                                            Foreground="#94A3B8"
+                                                            Visibility="{x:Bind NotesVisibility, Mode=OneWay}"
+                                                            ToolTipService.ToolTip="有备注"
+                                                            VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock
+                                                        Text="{x:Bind TagsText, Mode=OneWay}"
+                                                        Visibility="{x:Bind TagsVisibility, Mode=OneWay}"
+                                                        FontSize="11.5"
+                                                        Foreground="#5B77B0"
+                                                        TextWrapping="Wrap"
+                                                        MaxLines="2"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+
+                                                <StackPanel
+                                                    Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    VerticalAlignment="Center">
+                                                    <FontIcon
+                                                        Glyph="&#xE7C1;"
+                                                        FontSize="14"
+                                                        Foreground="{x:Bind PriorityBrush, Mode=OneWay}"
+                                                        Visibility="{x:Bind PriorityVisibility, Mode=OneWay}"
+                                                        ToolTipService.ToolTip="优先级"
+                                                        Margin="0,0,4,0"
+                                                        VerticalAlignment="Center" />
+                                                    <Button
+                                                        Style="{StaticResource RowIconButtonStyle}"
+                                                        Tag="{x:Bind}"
+                                                        Click="EditTask_Click"
+                                                        ToolTipService.ToolTip="编辑任务"
+                                                        AutomationProperties.Name="编辑任务">
+                                                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                                                    </Button>
+                                                    <Button
+                                                        Style="{StaticResource RowIconButtonStyle}"
+                                                        Tag="{x:Bind}"
+                                                        Click="DeleteTask_Click"
+                                                        ToolTipService.ToolTip="删除任务"
+                                                        AutomationProperties.Name="删除任务">
+                                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+
+                        <StackPanel
+                            x:Name="EmptyState"
+                            Grid.Row="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="10"
+                            Visibility="Collapsed"
+                            Margin="0,0,0,30">
+                            <Border
+                                Width="76"
+                                Height="76"
+                                CornerRadius="38"
+                                Background="#EAF1FF"
+                                HorizontalAlignment="Center">
+                                <FontIcon
+                                    x:Name="EmptyIcon"
+                                    Glyph="&#xE73E;"
+                                    FontSize="30"
+                                    Foreground="#3B6FF5"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock
+                                x:Name="EmptyTitle"
+                                Text="今天没有待办"
+                                FontSize="17"
+                                FontWeight="SemiBold"
+                                Foreground="#334155"
+                                HorizontalAlignment="Center" />
+                            <TextBlock
+                                x:Name="EmptySubtitle"
+                                Text="享受当下，或者添加一个新的小目标。"
+                                FontSize="13"
+                                Foreground="#8A97AD"
+                                HorizontalAlignment="Center"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap"
+                                MaxWidth="360" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Calendar view -->
+                    <Grid
+                        x:Name="CalendarArea"
+                        Grid.Row="2"
+                        Margin="0,18,0,0"
+                        Visibility="Collapsed">
+                        <Border
+                            Background="#FFFFFF"
+                            CornerRadius="16"
+                            BorderBrush="#E5EBF5"
+                            BorderThickness="1"
+                            Padding="20,16,20,16">
+                            <Grid ColumnSpacing="20">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.5*" />
+                                    <ColumnDefinition Width="1.08*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Month grid -->
+                                <Grid Grid.Column="0" RowSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Margin="2,0,2,2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock
+                                                x:Name="CalendarMonthTitle"
+                                                Text="2026年12月"
+                                                FontSize="21"
+                                                FontWeight="SemiBold"
+                                                Foreground="#16213A"
+                                                VerticalAlignment="Center" />
+                                            <Border
+                                                x:Name="CalendarTodayBadge"
+                                                Background="#EAF1FF"
+                                                CornerRadius="6"
+                                                Padding="7,3"
+                                                VerticalAlignment="Center">
+                                                <TextBlock Text="本月" FontSize="11" FontWeight="SemiBold" Foreground="#3B6FF5" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" VerticalAlignment="Center">
+                                            <Button
+                                                x:Name="CalendarTodayButton"
+                                                Content="回到今天"
+                                                Click="CalendarToday_Click"
+                                                Background="#EAF1FF"
+                                                Foreground="#2B64E6"
+                                                BorderThickness="0"
+                                                CornerRadius="8"
+                                                Padding="10,5"
+                                                FontSize="12"
+                                                FontWeight="SemiBold"
+                                                MinHeight="30"
+                                                Margin="0,0,4,0"
+                                                AutomationProperties.Name="回到今天" />
+                                            <Button
+                                                x:Name="CalendarPrevButton"
+                                                Style="{StaticResource RowIconButtonStyle}"
+                                                Foreground="#64748B"
+                                                Click="CalendarPrev_Click"
+                                                ToolTipService.ToolTip="上个月"
+                                                AutomationProperties.Name="上个月">
+                                                <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                                            </Button>
+                                            <Button
+                                                x:Name="CalendarNextButton"
+                                                Style="{StaticResource RowIconButtonStyle}"
+                                                Foreground="#64748B"
+                                                Click="CalendarNext_Click"
+                                                ToolTipService.ToolTip="下个月"
+                                                AutomationProperties.Name="下个月">
+                                                <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid x:Name="CalendarWeekHeader" Grid.Row="1" ColumnSpacing="5" Margin="0,2,0,0" />
+
+                                    <Grid x:Name="CalendarDaysGrid" Grid.Row="2" ColumnSpacing="5" RowSpacing="5" />
+                                </Grid>
+
+                                <!-- Selected day agenda -->
+                                <Border Grid.Column="1" Background="#F7F9FD" CornerRadius="12" Padding="16,14,16,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <Grid Grid.Row="0">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock
+                                                    x:Name="AgendaDateTitle"
+                                                    Text="12月28日"
+                                                    FontSize="21"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="#16213A" />
+                                                <TextBlock
+                                                    x:Name="AgendaDateSubtitle"
+                                                    Text="星期一 · 今天"
+                                                    FontSize="12"
+                                                    Foreground="#7B879B" />
+                                            </StackPanel>
+                                            <StackPanel
+                                                x:Name="CalendarTagFilterPanel"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Orientation="Horizontal"
+                                                Spacing="5"
+                                                Visibility="Collapsed">
+                                                <TextBlock
+                                                    Text="标签"
+                                                    FontSize="11.5"
+                                                    Foreground="#7B879B"
+                                                    VerticalAlignment="Center" />
+                                                <ComboBox
+                                                    x:Name="CalendarTagFilterBox"
+                                                    Width="112"
+                                                    Height="30"
+                                                    MinHeight="30"
+                                                    FontSize="11.5"
+                                                    CornerRadius="8"
+                                                    SelectedIndex="0"
+                                                    SelectionChanged="TagFilter_SelectionChanged"
+                                                    AutomationProperties.Name="按标签筛选日历" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Border Grid.Row="1" Height="1" Background="#E3EAF5" Margin="0,12,0,12" />
+
+                                        <ScrollViewer
+                                            Grid.Row="2"
+                                            VerticalScrollBarVisibility="Auto"
+                                            HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsRepeater x:Name="AgendaRepeater">
+                                                <ItemsRepeater.Layout>
+                                                    <StackLayout Spacing="8" />
+                                                </ItemsRepeater.Layout>
+                                                <ItemsRepeater.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:TodoItem">
+                                                        <Border
+                                                            Background="#FFFFFF"
+                                                            CornerRadius="10"
+                                                            BorderBrush="#E6ECF5"
+                                                            BorderThickness="1"
+                                                            Padding="9,8"
+                                                            HorizontalAlignment="Stretch">
+                                                            <Grid ColumnSpacing="6">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Button
+                                                                    Grid.Column="0"
+                                                                    Style="{StaticResource CheckButtonStyle}"
+                                                                    Width="30"
+                                                                    Height="30"
+                                                                    Tag="{x:Bind}"
+                                                                    Click="ToggleComplete_Click"
+                                                                    ToolTipService.ToolTip="标记完成 / 取消完成"
+                                                                    AutomationProperties.Name="议程切换完成状态"
+                                                                    VerticalAlignment="Center">
+                                                                    <Grid Width="20" Height="20">
+                                                                        <Ellipse
+                                                                            Fill="{x:Bind CircleFill, Mode=OneWay}"
+                                                                            Stroke="{x:Bind CircleStroke, Mode=OneWay}"
+                                                                            StrokeThickness="2" />
+                                                                        <FontIcon
+                                                                            Glyph="&#xE73E;"
+                                                                            FontSize="10"
+                                                                            Foreground="White"
+                                                                            Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
+                                                                            HorizontalAlignment="Center"
+                                                                            VerticalAlignment="Center" />
+                                                                    </Grid>
+                                                                </Button>
+                                                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                                    <TextBlock
+                                                                        Text="{x:Bind Title, Mode=OneWay}"
+                                                                        FontSize="13.5"
+                                                                        Foreground="{x:Bind TitleForeground, Mode=OneWay}"
+                                                                        TextWrapping="Wrap"
+                                                                        TextDecorations="{x:Bind TitleDecorations, Mode=OneWay}" />
+                                                                    <StackPanel
+                                                                        Orientation="Horizontal"
+                                                                        Spacing="3"
+                                                                        Visibility="{x:Bind ReminderVisibility, Mode=OneWay}">
+                                                                        <FontIcon
+                                                                            Glyph="&#xEA8F;"
+                                                                            FontSize="10"
+                                                                            Foreground="#94A3B8"
+                                                                            VerticalAlignment="Center" />
+                                                                        <TextBlock
+                                                                            Text="{x:Bind ReminderText, Mode=OneWay}"
+                                                                            FontSize="11"
+                                                                            Foreground="#7B879B"
+                                                                            VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <StackPanel
+                                                                        Orientation="Horizontal"
+                                                                        Spacing="3"
+                                                                        Visibility="{x:Bind RecurrenceVisibility, Mode=OneWay}">
+                                                                        <FontIcon
+                                                                            Glyph="&#xE8EE;"
+                                                                            FontSize="10"
+                                                                            Foreground="#7B879B"
+                                                                            VerticalAlignment="Center" />
+                                                                        <TextBlock
+                                                                            Text="{x:Bind RecurrenceLabel, Mode=OneWay}"
+                                                                            FontSize="11"
+                                                                            Foreground="#7B879B"
+                                                                            VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <TextBlock
+                                                                        Text="{x:Bind TagsText, Mode=OneWay}"
+                                                                        Visibility="{x:Bind TagsVisibility, Mode=OneWay}"
+                                                                        FontSize="11"
+                                                                        Foreground="#5B77B0"
+                                                                        TextWrapping="Wrap"
+                                                                        MaxLines="2"
+                                                                        TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <FontIcon
+                                                                        Glyph="&#xE70B;"
+                                                                        FontSize="12"
+                                                                        Foreground="#94A3B8"
+                                                                        Visibility="{x:Bind NotesVisibility, Mode=OneWay}"
+                                                                        ToolTipService.ToolTip="有备注"
+                                                                        VerticalAlignment="Center"
+                                                                        Margin="0,0,2,0" />
+                                                                    <FontIcon
+                                                                        Glyph="&#xE7C1;"
+                                                                        FontSize="12"
+                                                                        Foreground="{x:Bind PriorityBrush, Mode=OneWay}"
+                                                                        Visibility="{x:Bind PriorityVisibility, Mode=OneWay}"
+                                                                        ToolTipService.ToolTip="优先级"
+                                                                        VerticalAlignment="Center"
+                                                                        Margin="0,0,2,0" />
+                                                                    <Button
+                                                                        Style="{StaticResource RowIconButtonStyle}"
+                                                                        Width="30"
+                                                                        Height="30"
+                                                                        Tag="{x:Bind}"
+                                                                        Click="EditTask_Click"
+                                                                        ToolTipService.ToolTip="编辑任务"
+                                                                        AutomationProperties.Name="议程编辑任务"
+                                                                        VerticalAlignment="Center">
+                                                                        <FontIcon Glyph="&#xE70F;" FontSize="13" />
+                                                                    </Button>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsRepeater.ItemTemplate>
+                                            </ItemsRepeater>
+                                        </ScrollViewer>
+
+                                        <StackPanel
+                                            x:Name="AgendaEmpty"
+                                            Grid.Row="2"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Spacing="8"
+                                            Visibility="Collapsed"
+                                            Margin="0,0,0,10">
+                                            <Border
+                                                Width="54"
+                                                Height="54"
+                                                CornerRadius="27"
+                                                Background="#EAF1FF"
+                                                HorizontalAlignment="Center">
+                                                <FontIcon
+                                                    Glyph="&#xE787;"
+                                                    FontSize="22"
+                                                    Foreground="#8FB0FF"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock
+                                                x:Name="AgendaEmptyTitle"
+                                                Text="这一天还没有任务"
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                Foreground="#64748B"
+                                                HorizontalAlignment="Center" />
+                                            <TextBlock
+                                                x:Name="AgendaEmptySubtitle"
+                                                Text="在顶部输入框添加，&#x0a;默认安排在这一天。"
+                                                FontSize="11"
+                                                Foreground="#94A3B8"
+                                                TextAlignment="Center"
+                                                TextWrapping="Wrap"
+                                                MaxWidth="190"
+                                                HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Kanban view -->
+                    <Grid x:Name="KanbanArea" Grid.Row="2" Margin="0,18,0,0" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Kanban filters -->
+                        <Border
+                            Grid.Row="0"
+                            Background="#FFFFFF"
+                            CornerRadius="12"
+                            BorderBrush="#E5EBF5"
+                            BorderThickness="1"
+                            Padding="12,8"
+                            Margin="0,0,0,12">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="到期" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" />
+                                    <ComboBox
+                                        x:Name="KanbanDueFilterBox"
+                                        Width="100"
+                                        Height="30"
+                                        MinHeight="30"
+                                        FontSize="11.5"
+                                        CornerRadius="8"
+                                        SelectedIndex="0"
+                                        SelectionChanged="KanbanFilter_SelectionChanged"
+                                        AutomationProperties.Name="按到期时间筛选">
+                                        <ComboBoxItem Content="今天到期" />
+                                        <ComboBoxItem Content="全部日期" />
+                                        <ComboBoxItem Content="已逾期" />
+                                        <ComboBoxItem Content="明天到期" />
+                                        <ComboBoxItem Content="未来7天" />
+                                        <ComboBoxItem Content="无日期" />
+                                    </ComboBox>
+                                    <TextBlock Text="优先级" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <ComboBox
+                                        x:Name="KanbanPriorityFilterBox"
+                                        Width="104"
+                                        Height="30"
+                                        MinHeight="30"
+                                        FontSize="11.5"
+                                        CornerRadius="8"
+                                        SelectedIndex="0"
+                                        SelectionChanged="KanbanFilter_SelectionChanged"
+                                        AutomationProperties.Name="按优先级筛选">
+                                        <ComboBoxItem Content="全部优先级" />
+                                        <ComboBoxItem Content="高优先级" />
+                                        <ComboBoxItem Content="中优先级" />
+                                        <ComboBoxItem Content="低优先级" />
+                                        <ComboBoxItem Content="无优先级" />
+                                    </ComboBox>
+                                    <TextBlock Text="创建时间" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <ComboBox
+                                        x:Name="KanbanCreatedFilterBox"
+                                        Width="100"
+                                        Height="30"
+                                        MinHeight="30"
+                                        FontSize="11.5"
+                                        CornerRadius="8"
+                                        SelectedIndex="0"
+                                        SelectionChanged="KanbanFilter_SelectionChanged"
+                                        AutomationProperties.Name="按创建时间筛选">
+                                        <ComboBoxItem Content="全部时间" />
+                                        <ComboBoxItem Content="今天创建" />
+                                        <ComboBoxItem Content="最近7天" />
+                                        <ComboBoxItem Content="最近30天" />
+                                    </ComboBox>
+                                    <TextBlock Text="标签" FontSize="11.5" Foreground="#7B879B" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <ComboBox
+                                        x:Name="KanbanTagFilterBox"
+                                        Width="100"
+                                        Height="30"
+                                        MinHeight="30"
+                                        FontSize="11.5"
+                                        CornerRadius="8"
+                                        SelectedIndex="0"
+                                        SelectionChanged="TagFilter_SelectionChanged"
+                                        AutomationProperties.Name="按标签筛选看板" />
+                                    <TextBox
+                                        x:Name="KanbanSearchBox"
+                                        Width="118"
+                                        Height="30"
+                                        MinHeight="30"
+                                        FontSize="11.5"
+                                        CornerRadius="8"
+                                        Background="#F5F7FB"
+                                        BorderThickness="0"
+                                        Padding="9,5,9,5"
+                                        VerticalAlignment="Center"
+                                        PlaceholderText="搜索标题或标签…"
+                                        TextChanged="KanbanSearchBox_TextChanged"
+                                        AutomationProperties.Name="搜索看板任务" />
+                                </StackPanel>
+                                <Button
+                                    x:Name="KanbanResetButton"
+                                    Content="重置"
+                                    Click="KanbanReset_Click"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Height="30"
+                                    MinHeight="30"
+                                    Padding="12,0"
+                                    FontSize="11.5"
+                                    CornerRadius="8"
+                                    Background="#F1F5FB"
+                                    Foreground="#475569"
+                                    BorderThickness="0"
+                                    IsEnabled="False"
+                                    AutomationProperties.Name="重置看板筛选" />
+                            </Grid>
+                        </Border>
+
+                        <Grid Grid.Row="1" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- To do -->
+                            <Border
+                                x:Name="TodoColumn"
+                                Grid.Column="0"
+                                Background="#EEF4FF"
+                                CornerRadius="14"
+                                Padding="12,12,12,10"
+                                AllowDrop="True"
+                                DragOver="KanbanColumn_DragOver"
+                                Drop="KanbanColumn_Drop">
+                                <Grid RowSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="9" Height="9" Fill="#3B6FF5" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="待办" FontSize="15" FontWeight="SemiBold" Foreground="#16213A" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Left" Background="#DCE8FF" CornerRadius="8" Padding="7,2" Margin="2,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TodoColumnCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#2B64E6" />
+                                        </Border>
+                                        <ComboBox
+                                            x:Name="TodoSortBox"
+                                            Grid.Column="3"
+                                            Width="108"
+                                            Height="30"
+                                            MinHeight="30"
+                                            FontSize="11.5"
+                                            CornerRadius="8"
+                                            SelectedIndex="2"
+                                            SelectionChanged="KanbanSort_SelectionChanged"
+                                            AutomationProperties.Name="待办排序方式"
+                                            ToolTipService.ToolTip="排序方式">
+                                            <ComboBoxItem Content="创建时间" />
+                                            <ComboBoxItem Content="优先级" />
+                                            <ComboBoxItem Content="手动" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="TodoCardsPanel" Spacing="8" Margin="0,0,2,0" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- In progress -->
+                            <Border
+                                x:Name="DoingColumn"
+                                Grid.Column="1"
+                                Background="#FFF6E8"
+                                CornerRadius="14"
+                                Padding="12,12,12,10"
+                                AllowDrop="True"
+                                DragOver="KanbanColumn_DragOver"
+                                Drop="KanbanColumn_Drop">
+                                <Grid RowSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="9" Height="9" Fill="#F59E0B" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="进行中" FontSize="15" FontWeight="SemiBold" Foreground="#16213A" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Left" Background="#FFE8BF" CornerRadius="8" Padding="7,2" Margin="2,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="DoingColumnCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#B45309" />
+                                        </Border>
+                                        <ComboBox
+                                            x:Name="DoingSortBox"
+                                            Grid.Column="3"
+                                            Width="108"
+                                            Height="30"
+                                            MinHeight="30"
+                                            FontSize="11.5"
+                                            CornerRadius="8"
+                                            SelectedIndex="2"
+                                            SelectionChanged="KanbanSort_SelectionChanged"
+                                            AutomationProperties.Name="进行中排序方式"
+                                            ToolTipService.ToolTip="排序方式">
+                                            <ComboBoxItem Content="创建时间" />
+                                            <ComboBoxItem Content="优先级" />
+                                            <ComboBoxItem Content="手动" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="DoingCardsPanel" Spacing="8" Margin="0,0,2,0" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- Done -->
+                            <Border
+                                x:Name="DoneColumn"
+                                Grid.Column="2"
+                                Background="#ECF9F2"
+                                CornerRadius="14"
+                                Padding="12,12,12,10"
+                                AllowDrop="True"
+                                DragOver="KanbanColumn_DragOver"
+                                Drop="KanbanColumn_Drop">
+                                <Grid RowSpacing="8">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="9" Height="9" Fill="#10B981" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="已完成" FontSize="15" FontWeight="SemiBold" Foreground="#16213A" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Left" Background="#D1F2E1" CornerRadius="8" Padding="7,2" Margin="2,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="DoneColumnCount" Text="0" FontSize="11" FontWeight="SemiBold" Foreground="#047857" />
+                                        </Border>
+                                        <ComboBox
+                                            x:Name="DoneSortBox"
+                                            Grid.Column="3"
+                                            Width="108"
+                                            Height="30"
+                                            MinHeight="30"
+                                            FontSize="11.5"
+                                            CornerRadius="8"
+                                            SelectedIndex="2"
+                                            SelectionChanged="KanbanSort_SelectionChanged"
+                                            AutomationProperties.Name="已完成排序方式"
+                                            ToolTipService.ToolTip="排序方式">
+                                            <ComboBoxItem Content="创建时间" />
+                                            <ComboBoxItem Content="优先级" />
+                                            <ComboBoxItem Content="手动" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel x:Name="DoneCardsPanel" Spacing="8" Margin="0,0,2,0" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Summary view -->
+                    <Grid x:Name="SummaryArea" Grid.Row="2" Margin="0,18,0,0" Visibility="Collapsed">
+                        <Border
+                            Background="#FFFFFF"
+                            CornerRadius="16"
+                            BorderBrush="#E5EBF5"
+                            BorderThickness="1"
+                            Padding="20,16,20,14">
+                            <Grid RowSpacing="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="任务趋势" FontSize="18" FontWeight="SemiBold" Foreground="#16213A" />
+                                        <TextBlock Text="按天统计新建与完成的任务数量" FontSize="12" Foreground="#7B879B" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="标签" FontSize="12" Foreground="#7B879B" VerticalAlignment="Center" />
+                                            <ComboBox
+                                                x:Name="SummaryTagFilterBox"
+                                                Width="124"
+                                                Height="30"
+                                                MinHeight="30"
+                                                FontSize="11.5"
+                                                CornerRadius="8"
+                                                SelectedIndex="0"
+                                                SelectionChanged="TagFilter_SelectionChanged"
+                                                AutomationProperties.Name="按标签筛选总结" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#3B6FF5" VerticalAlignment="Center" />
+                                            <TextBlock Text="新建任务" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="SummaryCreatedTotal" Text="0" FontSize="15" FontWeight="SemiBold" Foreground="#2B64E6" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Ellipse Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center" />
+                                            <TextBlock Text="完成任务" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="SummaryCompletedTotal" Text="0" FontSize="15" FontWeight="SemiBold" Foreground="#059669" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Grid.Row="1" Margin="0,4,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="时间范围" FontSize="12" Foreground="#7B879B" VerticalAlignment="Center" />
+                                        <CalendarDatePicker
+                                            x:Name="SummaryStartPicker"
+                                            Width="146"
+                                            Height="34"
+                                            MinHeight="34"
+                                            FontSize="12"
+                                            DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"
+                                            DateChanged="SummaryDate_DateChanged"
+                                            AutomationProperties.Name="总结开始日期" />
+                                        <TextBlock Text="至" FontSize="12" Foreground="#7B879B" VerticalAlignment="Center" />
+                                        <CalendarDatePicker
+                                            x:Name="SummaryEndPicker"
+                                            Width="146"
+                                            Height="34"
+                                            MinHeight="34"
+                                            FontSize="12"
+                                            DateFormat="{}{year.full}-{month.integer(2)}-{day.integer(2)}"
+                                            DateChanged="SummaryDate_DateChanged"
+                                            AutomationProperties.Name="总结结束日期" />
+                                        <Button Content="近7天" Tag="7" Style="{StaticResource SummaryPresetButtonStyle}" Click="SummaryPreset_Click" AutomationProperties.Name="近7天" />
+                                        <Button Content="近30天" Tag="30" Style="{StaticResource SummaryPresetButtonStyle}" Click="SummaryPreset_Click" AutomationProperties.Name="近30天" />
+                                        <Button Content="本月" Tag="Month" Style="{StaticResource SummaryPresetButtonStyle}" Click="SummaryPreset_Click" AutomationProperties.Name="本月" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        x:Name="SummaryRangeText"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="#7B879B"
+                                        Text="" />
+                                </Grid>
+
+                                <Grid Grid.Row="2" Margin="0,6,0,0" MinHeight="240">
+                                    <Canvas
+                                        x:Name="SummaryChartCanvas"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch"
+                                        SizeChanged="SummaryChartCanvas_SizeChanged" />
+                                    <TextBlock
+                                        x:Name="SummaryEmptyHint"
+                                        Text="该时间段内还没有任务记录"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontSize="13"
+                                        Foreground="#94A3B8"
+                                        Visibility="Collapsed" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- Undo / info toast -->
+                <Border
+                    x:Name="ToastBar"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,24"
+                    Background="#1E293B"
+                    CornerRadius="12"
+                    Padding="16,7,10,7"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="ToastText"
+                            Foreground="#F8FAFC"
+                            FontSize="13"
+                            VerticalAlignment="Center"
+                            MaxWidth="520"
+                            TextTrimming="CharacterEllipsis" />
+                        <HyperlinkButton
+                            x:Name="UndoButton"
+                            Content="撤销"
+                            Click="UndoDelete_Click"
+                            Foreground="#93C5FD"
+                            FontSize="13"
+                            Padding="8,3"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+                <!-- In-app due reminder card -->
+                <Border
+                    x:Name="ReminderBar"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Width="380"
+                    Margin="0,0,24,78"
+                    Background="#FFFFFF"
+                    CornerRadius="16"
+                    BorderBrush="#F7D9A0"
+                    BorderThickness="1"
+                    Padding="16,14,14,12"
+                    Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Width="38"
+                            Height="38"
+                            CornerRadius="19"
+                            Background="#FFF3D6"
+                            VerticalAlignment="Top">
+                            <FontIcon
+                                Glyph="&#xEA8F;"
+                                FontSize="18"
+                                Foreground="#D97706"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <Grid>
+                                <StackPanel Spacing="1">
+                                    <TextBlock
+                                        Text="到期提醒"
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Foreground="#16213A" />
+                                    <TextBlock
+                                        x:Name="ReminderSubtitle"
+                                        Text="有任务已到提醒时间"
+                                        FontSize="12"
+                                        Foreground="#7B879B" />
+                                </StackPanel>
+                                <Border
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Background="#FFF3D6"
+                                    CornerRadius="8"
+                                    Padding="8,3">
+                                    <TextBlock
+                                        x:Name="ReminderCountText"
+                                        Text="1 项"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Foreground="#B45309" />
+                                </Border>
+                            </Grid>
+                            <StackPanel x:Name="ReminderItemsPanel" Spacing="6" />
+                            <Button
+                                Content="知道了"
+                                Click="DismissReminders_Click"
+                                HorizontalAlignment="Right"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Padding="16,5"
+                                FontSize="12"
+                                CornerRadius="8"
+                                MinHeight="30"
+                                AutomationProperties.Name="知道了" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+    </Grid>
+</Window>

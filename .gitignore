@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+.tools/
+.vs/
+
+# IDE and local user files
+*.user
+*.suo
+*.userprefs
+
+# Local packages and test artifacts
+*.nupkg
+*.log

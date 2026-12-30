@@ -280,25 +280,72 @@
                     </Grid.RowDefinitions>
 
                     <!-- Header -->
-                    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,18">
-                        <TextBlock
-                            x:Name="GreetingText"
-                            Text="晚上好，今天也从容一点。"
-                            FontSize="13"
-                            FontWeight="SemiBold"
-                            Foreground="#3B6FF5" />
-                        <TextBlock
-                            x:Name="ViewTitle"
-                            Text="今天"
-                            FontSize="34"
-                            FontWeight="Bold"
-                            Foreground="#16213A" />
-                        <TextBlock
-                            x:Name="ViewSubtitle"
-                            Text=""
-                            FontSize="13"
-                            Foreground="#7B879B" />
-                    </StackPanel>
+                    <Grid Grid.Row="0" Margin="0,0,0,18" ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="5">
+                            <TextBlock
+                                x:Name="GreetingText"
+                                Text="晚上好，今天也从容一点。"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="#3B6FF5" />
+                            <TextBlock
+                                x:Name="ViewTitle"
+                                Text="今天"
+                                FontSize="34"
+                                FontWeight="Bold"
+                                Foreground="#16213A" />
+                            <TextBlock
+                                x:Name="ViewSubtitle"
+                                Text=""
+                                FontSize="13"
+                                Foreground="#7B879B"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Border
+                            x:Name="DailyPoemPanel"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            BorderBrush="#D7E3F8"
+                            BorderThickness="1,0,0,0"
+                            Padding="16,2,0,2"
+                            MaxWidth="500"
+                            AutomationProperties.AutomationId="DailyPoemPanel"
+                            AutomationProperties.Name="每日一诗">
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <TextBlock
+                                        Text="每日一诗"
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="#3B6FF5"
+                                        VerticalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="PoemTitleText"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#16213A"
+                                        VerticalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="PoemAuthorText"
+                                        FontSize="11.5"
+                                        Foreground="#7B879B"
+                                        VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock
+                                    x:Name="PoemContentText"
+                                    FontSize="13"
+                                    Foreground="#475569"
+                                    TextAlignment="Right"
+                                    TextWrapping="Wrap"
+                                    LineHeight="21" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
                     <!-- Quick add bar -->
                     <Border
@@ -327,20 +374,10 @@
                                     VerticalAlignment="Center"
                                     KeyDown="NewTaskBox_KeyDown"
                                     TextChanged="NewTaskBox_TextChanged" />
-                                <TextBox
-                                    x:Name="NewTagBox"
+                                <Grid
+                                    x:Name="NewTagSelectorHost"
                                     Grid.Column="1"
-                                    PlaceholderText="标签，用空格分隔"
-                                    BorderThickness="0"
-                                    Background="#F5F7FB"
-                                    CornerRadius="10"
-                                    FontSize="12"
-                                    Padding="10,10"
-                                    Width="154"
-                                    MaxLength="200"
-                                    VerticalAlignment="Center"
-                                    KeyDown="NewTaskBox_KeyDown"
-                                    AutomationProperties.Name="新任务标签" />
+                                    VerticalAlignment="Center" />
                                 <Button
                                     x:Name="ManageTagsButton"
                                     Grid.Column="2"
@@ -504,11 +541,15 @@
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="models:TodoItem">
                                         <Border
+                                            Tag="{x:Bind}"
                                             Background="#FFFFFF"
                                             CornerRadius="14"
                                             BorderBrush="#E8EDF6"
                                             BorderThickness="1"
                                             Padding="12,11"
+                                            IsDoubleTapEnabled="True"
+                                            DoubleTapped="TaskCard_DoubleTapped"
+                                            ToolTipService.ToolTip="双击打开任务详情"
                                             HorizontalAlignment="Stretch">
                                             <Grid ColumnSpacing="6">
                                                 <Grid.ColumnDefinitions>
@@ -842,11 +883,15 @@
                                                 <ItemsRepeater.ItemTemplate>
                                                     <DataTemplate x:DataType="models:TodoItem">
                                                         <Border
+                                                            Tag="{x:Bind}"
                                                             Background="#FFFFFF"
                                                             CornerRadius="10"
                                                             BorderBrush="#E6ECF5"
                                                             BorderThickness="1"
                                                             Padding="9,8"
+                                                            IsDoubleTapEnabled="True"
+                                                            DoubleTapped="TaskCard_DoubleTapped"
+                                                            ToolTipService.ToolTip="双击打开任务详情"
                                                             HorizontalAlignment="Stretch">
                                                             <Grid ColumnSpacing="6">
                                                                 <Grid.ColumnDefinitions>

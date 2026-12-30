@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TickTickLite.Models;
@@ -155,6 +156,8 @@ public sealed partial class MainWindow : Window
     private bool _updatingTagFilters;
     private TodoItem? _draggedTask;
     private bool _ready;
+    private bool _editDialogOpen;
+    private TagSelector? _newTagSelector;
 
     public MainWindow()
     {
@@ -167,6 +170,9 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
         LoadTasks();
         LoadTagCatalog();
+        _newTagSelector = new TagSelector("NewTagDropDown", "选择新任务标签", "还没有标签，点击「管理标签」添加。");
+        _newTagSelector.Button.Width = 180;
+        NewTagSelectorHost.Children.Add(_newTagSelector.Button);
         LoadKanbanSettings();
         RefreshTagFilterOptions();
         UpdateKanbanResetButton();
@@ -376,24 +382,6 @@ public sealed partial class MainWindow : Window
     private void SaveTagCatalog() =>
         _store.SetMeta(TagCatalogMetaKey, JsonSerializer.Serialize(_tagCatalog, TagCatalogJsonOptions));
 
-    private void EnsureTagCatalog(IEnumerable<string> tags)
-    {
-        var changed = false;
-        foreach (var tag in tags)
-        {
-            if (AddCatalogDefinition(tag, predefined: false)) changed = true;
-        }
-        if (!changed) return;
-        try
-        {
-            SaveTagCatalog();
-        }
-        catch (Exception ex)
-        {
-            ShowToast("保存标签库失败：" + ex.Message, canUndo: false, seconds: 5);
-        }
-    }
-
     private List<string> CollectTags()
     {
         var tags = _tagCatalog.Select(definition => definition.Name).ToList();
@@ -439,6 +427,7 @@ public sealed partial class MainWindow : Window
         }
 
         var tags = CollectTags();
+        _newTagSelector?.SetOptions(tags);
         _updatingTagFilters = true;
         try
         {
@@ -522,7 +511,7 @@ public sealed partial class MainWindow : Window
     {
         var intro = new TextBlock
         {
-            Text = "自定义自己的标签体系，预设标签也可以删除。删除标签会同时从所有任务中移除。",
+            Text = "新建或编辑任务时，从下拉菜单中选择标签。在这里添加自定义标签或删除已有标签（预设标签也可以删除）；删除标签会同时从所有任务中移除。",
             FontSize = 12.5,
             Foreground = Brush(100, 116, 139),
             TextWrapping = TextWrapping.Wrap,
@@ -936,6 +925,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void UpdateDailyPoem(DateOnly date)
+    {
+        var poem = DailyPoemLibrary.ForDate(date);
+        PoemTitleText.Text = $"《{poem.Title}》";
+        PoemAuthorText.Text = $"{poem.Dynasty} · {poem.Author}";
+        PoemContentText.Text = poem.Content;
+    }
+
     private void UpdateSidebar()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -956,6 +953,7 @@ public sealed partial class MainWindow : Window
     private void UpdateHeader()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
+        UpdateDailyPoem(today);
         switch (_view)
         {
             case ViewFilter.Today:
@@ -1131,12 +1129,7 @@ public sealed partial class MainWindow : Window
     {
         var title = NewTaskBox.Text.Trim();
         if (string.IsNullOrEmpty(title)) return;
-        if (!TodoItem.TryParseTags(NewTagBox.Text, out var tags, out var tagError))
-        {
-            ShowToast(tagError ?? "标签格式不正确，请调整后再试。", canUndo: false, seconds: 4);
-            return;
-        }
-        EnsureTagCatalog(tags);
+        var tags = _newTagSelector?.SelectedTags.ToList() ?? new List<string>();
         var recurrence = NewRepeatBox.SelectedIndex is >= 0 and <= 5
             ? (RecurrenceType)NewRepeatBox.SelectedIndex
             : RecurrenceType.None;
@@ -1188,7 +1181,7 @@ public sealed partial class MainWindow : Window
         NewDatePicker.Date = null;
         NewPriorityBox.SelectedIndex = 0;
         NewRepeatBox.SelectedIndex = 0;
-        NewTagBox.Text = string.Empty;
+        _newTagSelector?.ClearSelection();
         AddButton.IsEnabled = false;
         NewTaskBox.Focus(FocusState.Programmatic);
 
@@ -1780,6 +1773,9 @@ public sealed partial class MainWindow : Window
         card.DragStarting += KanbanCard_DragStarting;
         card.DragOver += KanbanCard_DragOver;
         card.Drop += KanbanCard_Drop;
+        card.IsDoubleTapEnabled = true;
+        card.DoubleTapped += TaskCard_DoubleTapped;
+        ToolTipService.SetToolTip(card, "双击打开任务详情");
 
         var body = new StackPanel { Spacing = 4 };
         var top = new Grid { ColumnSpacing = 6 };
@@ -2419,13 +2415,18 @@ public sealed partial class MainWindow : Window
                 FontSize = 11,
                 Foreground = ReminderStatusBrush,
             });
-            ReminderItemsPanel.Children.Add(new Border
+            var reminderItem = new Border
             {
+                Tag = task,
                 Background = ReminderItemBackgroundBrush,
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 7, 10, 7),
                 Child = textPanel,
-            });
+            };
+            reminderItem.IsDoubleTapEnabled = true;
+            reminderItem.DoubleTapped += TaskCard_DoubleTapped;
+            ToolTipService.SetToolTip(reminderItem, "双击打开任务详情");
+            ReminderItemsPanel.Children.Add(reminderItem);
         }
         if (_activeReminders.Count > 4)
         {
@@ -2709,6 +2710,31 @@ public sealed partial class MainWindow : Window
     private async void EditTask_Click(object sender, RoutedEventArgs e)
     {
         if (ItemFrom(sender) is not TodoItem task) return;
+        await OpenTaskEditorAsync(task);
+    }
+
+    private async void TaskCard_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: TodoItem task }) return;
+        if (IsFromButton(e.OriginalSource as DependencyObject, sender as DependencyObject)) return;
+        e.Handled = true;
+        await OpenTaskEditorAsync(task);
+    }
+
+    private static bool IsFromButton(DependencyObject? source, DependencyObject? stopAt)
+    {
+        for (var current = source; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is ButtonBase) return true;
+            if (ReferenceEquals(current, stopAt)) break;
+        }
+        return false;
+    }
+
+    private async Task OpenTaskEditorAsync(TodoItem task)
+    {
+        if (_editDialogOpen) return;
+        _editDialogOpen = true;
         try
         {
             await OpenEditDialog(task);
@@ -2716,6 +2742,10 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             ShowToast("打开编辑窗口失败：" + ex.Message, canUndo: false, seconds: 6);
+        }
+        finally
+        {
+            _editDialogOpen = false;
         }
     }
 
@@ -2779,14 +2809,22 @@ public sealed partial class MainWindow : Window
         }
         AutomationProperties.SetAutomationId(repeatBox, "EditRepeatBox");
 
-        var tagBox = new TextBox
+        var tagSelector = new TagSelector("EditTagDropDown", "选择任务标签", "标签库为空，请先在主界面「管理标签」中添加。");
+        tagSelector.Button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        tagSelector.Button.Height = 36;
+        tagSelector.Button.MinHeight = 36;
+        tagSelector.Button.Padding = new Thickness(10, 0, 8, 0);
+        tagSelector.SetOptions(CollectTags());
+        tagSelector.SetSelection(task.Tags);
+        var tagHeader = new TextBlock
         {
-            Header = "标签",
-            PlaceholderText = "多个标签用空格或逗号分隔",
-            MaxLength = 200,
-            Text = string.Join(" ", task.Tags),
+            Text = "标签",
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 4),
         };
-        AutomationProperties.SetAutomationId(tagBox, "EditTagBox");
+        var tagField = new StackPanel();
+        tagField.Children.Add(tagHeader);
+        tagField.Children.Add(tagSelector.Button);
 
         var clearDue = new HyperlinkButton
         {
@@ -2863,8 +2901,8 @@ public sealed partial class MainWindow : Window
         repeatTagRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         repeatTagRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         repeatTagRow.Children.Add(repeatBox);
-        Grid.SetColumn(tagBox, 1);
-        repeatTagRow.Children.Add(tagBox);
+        Grid.SetColumn(tagField, 1);
+        repeatTagRow.Children.Add(tagField);
 
         var panel = new StackPanel { Spacing = 14, MinWidth = 400 };
         panel.Children.Add(titleBox);
@@ -2894,14 +2932,6 @@ public sealed partial class MainWindow : Window
                 errorText.Visibility = Visibility.Visible;
                 return;
             }
-            if (!TodoItem.TryParseTags(tagBox.Text, out var newTags, out var tagError))
-            {
-                args.Cancel = true;
-                errorText.Text = tagError ?? "标签格式不正确，请调整后再试。";
-                errorText.Visibility = Visibility.Visible;
-                return;
-            }
-
             task.Title = title;
             task.Notes = notesBox.Text.Trim();
             task.Priority = priorityBox.SelectedIndex is >= 0 and <= 3 ? priorityBox.SelectedIndex : 0;
@@ -2918,8 +2948,7 @@ public sealed partial class MainWindow : Window
                 errorText.Visibility = Visibility.Visible;
                 return;
             }
-            task.Tags = newTags;
-            EnsureTagCatalog(newTags);
+            task.Tags = tagSelector.SelectedTags.ToList();
             var newReminderEnabled = newDueDate.HasValue && reminderToggle.IsOn;
             var picked = reminderPicker.SelectedTime ?? TodoItem.DefaultReminderTime.ToTimeSpan();
             var newReminderTime = new TimeOnly(picked.Hours, picked.Minutes);
@@ -2945,6 +2974,183 @@ public sealed partial class MainWindow : Window
         };
 
         await dialog.ShowAsync();
+    }
+
+    /// <summary>
+    /// Multi-select tag dropdown backed by the tag catalog. Tags are only chosen here;
+    /// creating and deleting tag definitions happens in the tag manager.
+    /// </summary>
+    private sealed class TagSelector
+    {
+        private readonly DropDownButton _button;
+        private readonly StackPanel _optionsPanel;
+        private readonly TextBlock _summary;
+        private readonly string _emptyText;
+        private readonly List<string> _options = new();
+        private readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
+        private const string Placeholder = "选择标签";
+
+        public TagSelector(string automationId, string automationName, string emptyText)
+        {
+            _emptyText = emptyText;
+            _summary = new TextBlock
+            {
+                Text = Placeholder,
+                FontSize = 12,
+                Foreground = Brush(138, 151, 173),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 124,
+            };
+            var content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            content.Children.Add(new FontIcon
+            {
+                Glyph = "\uE8EC",
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            content.Children.Add(_summary);
+
+            _optionsPanel = new StackPanel { Spacing = 2, MinWidth = 190 };
+            var scroll = new ScrollViewer
+            {
+                Content = _optionsPanel,
+                MaxHeight = 300,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            };
+            _button = new DropDownButton
+            {
+                Height = 42,
+                MinHeight = 42,
+                Padding = new Thickness(10, 0, 8, 0),
+                CornerRadius = new CornerRadius(10),
+                Background = Brush(245, 247, 251),
+                Foreground = Brush(91, 107, 140),
+                BorderThickness = new Thickness(0),
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = content,
+                Flyout = new Flyout { Content = scroll },
+            };
+            AutomationProperties.SetAutomationId(_button, automationId);
+            AutomationProperties.SetName(_button, automationName);
+            ToolTipService.SetToolTip(_button, Placeholder);
+        }
+
+        public DropDownButton Button => _button;
+
+        public IReadOnlyList<string> SelectedTags =>
+            _options.Where(tag => _selected.Contains(tag)).ToList();
+
+        public void SetOptions(IEnumerable<string> options)
+        {
+            _options.Clear();
+            foreach (var option in options)
+            {
+                if (!_options.Any(existing => string.Equals(existing, option, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _options.Add(option);
+                }
+            }
+
+            // Drop selections that no longer exist and adopt the catalog's spelling.
+            var stillAvailable = _options.Where(tag => _selected.Contains(tag)).ToList();
+            _selected.Clear();
+            foreach (var tag in stillAvailable) _selected.Add(tag);
+
+            _optionsPanel.Children.Clear();
+            if (_options.Count == 0)
+            {
+                _optionsPanel.Children.Add(new TextBlock
+                {
+                    Text = _emptyText,
+                    FontSize = 12,
+                    Foreground = Brush(138, 151, 173),
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 220,
+                });
+            }
+            else
+            {
+                foreach (var option in _options)
+                {
+                    var check = new CheckBox
+                    {
+                        Content = "#" + option,
+                        IsChecked = _selected.Contains(option),
+                        FontSize = 13,
+                        MinWidth = 0,
+                        MinHeight = 32,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                    };
+                    AutomationProperties.SetAutomationId(check, "TagOption_" + option);
+                    AutomationProperties.SetName(check, "选择标签：" + option);
+                    var tag = option;
+                    check.Checked += (_, _) => OnOptionChanged(tag, true);
+                    check.Unchecked += (_, _) => OnOptionChanged(tag, false);
+                    _optionsPanel.Children.Add(check);
+                }
+            }
+            UpdateSummary();
+        }
+
+        public void SetSelection(IEnumerable<string> tags)
+        {
+            _selected.Clear();
+            foreach (var tag in tags)
+            {
+                var match = _options.FirstOrDefault(option =>
+                    string.Equals(option, tag, StringComparison.OrdinalIgnoreCase));
+                if (match is not null) _selected.Add(match);
+            }
+            SetOptions(_options.ToList());
+        }
+
+        public void ClearSelection()
+        {
+            if (_selected.Count == 0) return;
+            _selected.Clear();
+            foreach (var child in _optionsPanel.Children)
+            {
+                if (child is CheckBox check) check.IsChecked = false;
+            }
+            UpdateSummary();
+        }
+
+        private void OnOptionChanged(string tag, bool selected)
+        {
+            if (selected)
+            {
+                _selected.Add(tag);
+            }
+            else
+            {
+                _selected.Remove(tag);
+            }
+            UpdateSummary();
+        }
+
+        private void UpdateSummary()
+        {
+            var selected = SelectedTags;
+            if (selected.Count == 0)
+            {
+                _summary.Text = Placeholder;
+                _summary.Foreground = Brush(138, 151, 173);
+                ToolTipService.SetToolTip(_button, Placeholder);
+                return;
+            }
+            var text = string.Join(" ", selected.Select(tag => "#" + tag));
+            _summary.Text = text;
+            _summary.Foreground = TagTextBrush;
+            ToolTipService.SetToolTip(_button, "已选标签：" + string.Join("、", selected.Select(tag => "#" + tag)));
+        }
     }
 
     private static SolidColorBrush Brush(byte r, byte g, byte b) =>
